@@ -16,9 +16,11 @@ export default function StatCard({ label, value, note, icon, accent, trend, href
         padding: '18px 18px 16px',
         borderRadius: 18,
         background: hovered
-          ? `linear-gradient(145deg, #ffffff 0%, ${ac}1a 60%, ${ac}0f 100%)`
-          : `linear-gradient(145deg, #f9fafa 0%, ${ac}12 60%, ${ac}08 100%)`,
-        border: `1px solid ${hovered ? ac + '40' : ac + '22'}`,
+          ? `linear-gradient(145deg, rgba(255,255,255,0.94) 0%, ${ac}1e 60%, ${ac}10 100%)`
+          : `linear-gradient(145deg, rgba(255,255,255,0.82) 0%, ${ac}14 60%, ${ac}09 100%)`,
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        border: `1px solid ${hovered ? ac + '45' : ac + '28'}`,
         boxShadow: hovered
           ? `0 8px 28px ${ac}22, 0 2px 8px rgba(0,0,0,0.06)`
           : `0 2px 10px rgba(0,0,0,0.05), 0 1px 3px rgba(0,0,0,0.04)`,

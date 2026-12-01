@@ -257,7 +257,7 @@ export default function PerformancePage(){
     setShowFixModal(true)
   }
 
-  function openEditFixture(fx) {
+  function openEditFixture(fx, markCompleted = false) {
     setEditFixId(fx.id)
     const matchedTeam = leagueTeams.find(t => t.id === fx.opponent_team_id || t.name?.toLowerCase() === fx.opponent_name?.toLowerCase())
     setFixCustomMode(!matchedTeam && !!fx.opponent_name)
@@ -272,7 +272,7 @@ export default function PerformancePage(){
       is_home: fx.is_home !== false,
       home_score: fx.home_score ?? '',
       away_score: fx.away_score ?? '',
-      status: fx.status || 'scheduled',
+      status: markCompleted ? 'completed' : (fx.status || 'scheduled'),
       notes: fx.notes || '',
     })
     setShowFixModal(true)
@@ -300,8 +300,16 @@ export default function PerformancePage(){
       notes: fixForm.notes.trim() || null,
       updated_at: new Date().toISOString(),
     }
-    if (editFixId) {
-      const { error } = await scopeTeam(supabase.from('fixtures').update(payload).eq('id', editFixId), teamId)
+    const existingMatch = !editFixId
+      ? fixtures.find(f =>
+          f.match_date === payload.match_date &&
+          !!f.is_home === !!payload.is_home &&
+          (f.opponent_name || '').trim().toLowerCase() === payload.opponent_name.toLowerCase()
+        )
+      : null
+    const targetId = editFixId || existingMatch?.id || null
+    if (targetId) {
+      const { error } = await scopeTeam(supabase.from('fixtures').update(payload).eq('id', targetId), teamId)
       if (error) alert(error.message)
       else { setShowFixModal(false); fetchData() }
     } else {
@@ -324,7 +332,8 @@ export default function PerformancePage(){
   // Leaderboard
   const lb=athletes.map(a=>{
     const as=stats.filter(s=>s.athlete_id===a.id)
-    return{...a,goals:as.reduce((x,s)=>x+(s.goals||0),0),assists:as.reduce((x,s)=>x+(s.assists||0),0),matches:as.length,avgRating:as.length?(as.reduce((x,s)=>x+parseFloat(s.rating||0),0)/as.length).toFixed(1):0}
+    const rated=as.filter(s=>parseFloat(s.rating||0)>0)
+    return{...a,goals:as.reduce((x,s)=>x+(Number(s.goals)||0),0),assists:as.reduce((x,s)=>x+(Number(s.assists)||0),0),matches:as.length,avgRating:rated.length?(rated.reduce((x,s)=>x+parseFloat(s.rating),0)/rated.length).toFixed(1):'—'}
   }).filter(a=>a.matches>0).sort((a,b)=>b.goals-a.goals).slice(0,5)
 
   // Admin and Coach (non-analyst) have read-only access — analysts manage fixtures, stats & suspension clearance
@@ -599,8 +608,14 @@ export default function PerformancePage(){
                         )}
 
                         {!isAdminReadOnly && (
-                          <div style={{ display:'flex', gap:6 }}>
-                            <button onClick={() => openEditFixture(fx)} title="Edit fixture / score"
+                          <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+                            {!isCompleted && (
+                              <button onClick={() => openEditFixture(fx, true)} title="Enter final scoreline"
+                                style={{ padding:'6px 10px', borderRadius:7, border:'1px solid #99F6E4', background:'#F0FDFA', color:'#0F766E', fontSize:11.5, fontWeight:700, cursor:'pointer', display:'inline-flex', alignItems:'center', gap:4 }}>
+                                Enter Score
+                              </button>
+                            )}
+                            <button onClick={() => openEditFixture(fx, false)} title="Edit fixture / score"
                               style={{ padding:'6px 10px', borderRadius:7, border:'1px solid var(--border)', background:'var(--surface2)', color:'var(--text)', fontSize:11.5, fontWeight:700, cursor:'pointer', display:'inline-flex', alignItems:'center', gap:4 }}>
                               <Edit2 size={12}/> Edit
                             </button>

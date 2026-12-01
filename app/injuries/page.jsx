@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import Layout from '@/components/Layout'
+import StatCard from '@/components/StatCard'
 import { supabase } from '@/lib/supabase'
 import { getTenantProfile, scopeTeam, getLastKnownTeamId } from '@/lib/tenant'
 import {
@@ -391,21 +392,9 @@ export default function InjuriesPage() {
 
           {/* ── Stat Counters ── */}
           <div className="inj-stat-row">
-            {[
-              { label: 'Total Clinical Plans', value: injuries.length, icon: <FileHeart size={16} color="#0D9488" />, color: '#0D9488', bg: '#F0FDFA' },
-              { label: 'In Rehabilitation', value: activeCnt, icon: <HeartOff size={16} color="#E11D48" />, color: '#E11D48', bg: '#FFF1F2' },
-              { label: 'Cleared / Match Ready', value: recovCnt, icon: <Heart size={16} color="#059669" />, color: '#059669', bg: '#ECFDF5' },
-            ].map(s => (
-              <div key={s.label} className="inj-stat-card">
-                <div style={{ width: 34, height: 34, borderRadius: 10, background: s.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  {s.icon}
-                </div>
-                <div>
-                  <div style={{ fontSize: 20, fontWeight: 900, color: s.color, lineHeight: 1 }}>{s.value}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text3)', fontWeight: 600, marginTop: 2 }}>{s.label}</div>
-                </div>
-              </div>
-            ))}
+            <StatCard label="Total Clinical Plans" value={injuries.length} note="documented cases" icon={<FileHeart size={18} color="#0D9488" />} accent="#0D9488" />
+            <StatCard label="In Rehabilitation" value={activeCnt} note="active recovery" icon={<HeartOff size={18} color="#E11D48" />} accent="#E11D48" />
+            <StatCard label="Cleared / Match Ready" value={recovCnt} note="fit to play" icon={<Heart size={18} color="#059669" />} accent="#059669" />
           </div>
 
           {/* ── Filter Buttons ── */}

@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
 import PlayerLayout from '@/components/PlayerLayout'
+import StatCard from '@/components/StatCard'
 import { supabase } from '@/lib/supabase'
 import { Zap, Calendar, TrendingUp, Award, Activity, MapPin, Megaphone, Pin, Clock, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
@@ -320,22 +321,10 @@ export default function PlayerDashboard() {
 
         {/* Quick Stats Grid */}
         <div className="stats-grid">
-          {[
-            { label: 'Total Matches', val: totalMatches, icon: <TrendingUp size={20} />, color: '#0D9488' },
-            { label: 'Total Goals', val: totalGoals, icon: <Award size={20} />, color: '#10B981' },
-            { label: 'Assists', val: totalAssists, icon: <TrendingUp size={20} />, color: '#F59E0B' },
-            { label: 'Avg Rating', val: avgRating, icon: <TrendingUp size={20} />, color: '#8B5CF6' },
-          ].map(s => (
-            <div key={s.label} className="section-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text3)', letterSpacing: '0.04em' }}>{s.label}</div>
-                <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--text)', marginTop: 6 }}>{s.val}</div>
-              </div>
-              <div style={{ width: 44, height: 44, borderRadius: 12, background: s.color + '15', color: s.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {s.icon}
-              </div>
-            </div>
-          ))}
+          <StatCard label="Total Matches" value={totalMatches} note="appearances" icon={<TrendingUp size={20} color="#0D9488" />} accent="#0D9488" href="/player-hub/performance" />
+          <StatCard label="Total Goals" value={totalGoals} note="season tally" icon={<Award size={20} color="#10B981" />} accent="#10B981" href="/player-hub/performance" />
+          <StatCard label="Assists" value={totalAssists} note={`${totalContributions} G+A`} icon={<Zap size={20} color="#F59E0B" />} accent="#F59E0B" href="/player-hub/performance" />
+          <StatCard label="Avg Rating" value={avgRating} note="match form" icon={<Activity size={20} color="#8B5CF6" />} accent="#8B5CF6" href="/player-hub/performance" />
         </div>
 
         {/* ── Squad Notice Board for Players ── */}

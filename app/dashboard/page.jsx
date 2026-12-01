@@ -117,8 +117,8 @@ export default function Dashboard() {
       scopeTeam(supabase.from('coaches').select('*'), tid),
       scopeTeam(supabase.from('training_sessions').select('*,coaches(name)'), tid).order('date', { ascending: true }),
       scopeTeam(supabase.from('notices').select('*'), tid).order('is_pinned', { ascending: false }).order('created_at', { ascending: false }).limit(3),
-      scopeTeam(supabase.from('performance_stats').select('*,athletes(id,name,position,photo_url)'), tid).order('match_date', { ascending: false }).limit(50),
-      scopeTeam(supabase.from('fixtures').select('*'), tid).order('match_date', { ascending: false }).limit(20),
+      scopeTeam(supabase.from('performance_stats').select('*,athletes(id,name,position,photo_url)'), tid).order('match_date', { ascending: false }).limit(500),
+      scopeTeam(supabase.from('fixtures').select('*'), tid).order('match_date', { ascending: false }).limit(100),
     ])
     const a  = resA.status === 'fulfilled'  ? (resA.value?.data || [])  : []
     const i  = resI.status === 'fulfilled'  ? (resI.value?.data || [])  : []
@@ -195,13 +195,14 @@ export default function Dashboard() {
     .filter(f => f.status === 'completed')
     .sort((a, b) => b.match_date.localeCompare(a.match_date))
     .slice(0, 4)
-  const uniqueMatchesCount = Math.max(
-    (fixtures || []).filter(f => f.status === 'completed').length,
-    new Set((performanceStats || []).map(s => `${s.opponent || ''}_${s.match_date || ''}`).filter(Boolean)).size
-  ) || (performanceStats || []).length
-  const ratedStats = (performanceStats || []).filter(s => typeof s.rating === 'number' && !isNaN(s.rating))
-  const avgSquadRating = ratedStats.length > 0 
-    ? (ratedStats.reduce((sum, s) => sum + s.rating, 0) / ratedStats.length).toFixed(1)
+  const matchKeys = new Set([
+    ...(fixtures || []).filter(f => f.status === 'completed').map(f => `${(f.opponent_name || '').trim().toLowerCase()}_${f.match_date || ''}`),
+    ...(performanceStats || []).filter(s => s.match_date || s.opponent).map(s => `${(s.opponent || '').trim().toLowerCase()}_${s.match_date || ''}`),
+  ])
+  const uniqueMatchesCount = matchKeys.size || (fixtures || []).filter(f => f.status === 'completed').length
+  const ratedStats = (performanceStats || []).filter(s => Number(s.rating) > 0)
+  const avgSquadRating = ratedStats.length > 0
+    ? (ratedStats.reduce((sum, s) => sum + Number(s.rating), 0) / ratedStats.length).toFixed(1)
     : null
   const totalGoals = (performanceStats || []).reduce((sum, s) => sum + (Number(s.goals) || 0), 0)
   const totalAssists = (performanceStats || []).reduce((sum, s) => sum + (Number(s.assists) || 0), 0)
@@ -211,8 +212,8 @@ export default function Dashboard() {
 
   // Top Performers based on rating
   const topPerformers = [...(performanceStats || [])]
-    .filter(s => s.athletes?.name && typeof s.rating === 'number')
-    .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+    .filter(s => s.athletes?.name && Number(s.rating) > 0)
+    .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
     .slice(0, 5)
 
   // Resolve club name and logo — prefer profiles fields, fall back to teams

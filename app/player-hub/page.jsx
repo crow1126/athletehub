@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import PlayerLayout from '@/components/PlayerLayout'
 import StatCard from '@/components/StatCard'
+import OfficialFixturesWidget from '@/components/OfficialFixturesWidget'
 import { supabase } from '@/lib/supabase'
 import { Zap, Calendar, TrendingUp, Award, Activity, MapPin, Megaphone, Pin, Clock, ArrowRight } from 'lucide-react'
 import Link from 'next/link'
@@ -13,6 +14,7 @@ export default function PlayerDashboard() {
   const [stats, setStats] = useState([])
   const [sessions, setSessions] = useState([])
   const [notices, setNotices] = useState([])
+  const [fixtures, setFixtures] = useState([])
   const [activeInjury, setActiveInjury] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -31,14 +33,23 @@ export default function PlayerDashboard() {
         setProfile(prof)
 
         if (prof?.team_id) {
-          const { data: notifList } = await supabase
-            .from('notices')
-            .select('*')
-            .eq('team_id', prof.team_id)
-            .order('is_pinned', { ascending: false })
-            .order('created_at', { ascending: false })
-            .limit(4)
-          if (notifList) setNotices(notifList)
+          const [notifRes, fixRes] = await Promise.all([
+            supabase
+              .from('notices')
+              .select('*')
+              .eq('team_id', prof.team_id)
+              .order('is_pinned', { ascending: false })
+              .order('created_at', { ascending: false })
+              .limit(4),
+            supabase
+              .from('fixtures')
+              .select('*')
+              .eq('team_id', prof.team_id)
+              .order('match_date', { ascending: false })
+              .limit(12),
+          ])
+          if (notifRes.data) setNotices(notifRes.data)
+          if (fixRes.data) setFixtures(fixRes.data)
         }
 
         let effectiveAthleteId = prof?.athlete_id
@@ -326,6 +337,15 @@ export default function PlayerDashboard() {
           <StatCard label="Assists" value={totalAssists} note={`${totalContributions} G+A`} icon={<Zap size={20} color="#F59E0B" />} accent="#F59E0B" href="/player-hub/performance" />
           <StatCard label="Avg Rating" value={avgRating} note="match form" icon={<Activity size={20} color="#8B5CF6" />} accent="#8B5CF6" href="/player-hub/performance" />
         </div>
+
+        {/* Official Fixtures & Matchday Scorelines */}
+        <OfficialFixturesWidget
+          fixtures={fixtures}
+          clubName={profile?.club_name || profile?.teams?.name || 'Our Club'}
+          clubLogo={(profile?.club_logo_url && !profile.club_logo_url.startsWith('data:')) ? profile.club_logo_url : (profile?.teams?.logo_url || null)}
+          canManage={false}
+          showLink={false}
+        />
 
         {/* ── Squad Notice Board for Players ── */}
         {notices.length > 0 && (

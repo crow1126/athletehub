@@ -282,6 +282,9 @@ export default function PerformancePage(){
     if (!fixForm.opponent_name.trim()) return alert('Select or enter opponent team name.')
     if (!fixForm.match_date) return alert('Match date is required.')
     if (!teamId) return alert('No active team assigned.')
+    if (fixForm.status === 'completed' && (fixForm.home_score === '' || fixForm.away_score === '')) {
+      return alert('Please enter both Home and Away scores for a completed match.')
+    }
     setSavingFix(true)
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fixForm.opponent_team_id || '')
     const payload = {

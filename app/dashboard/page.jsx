@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Layout from '@/components/Layout'
 import Badge from '@/components/Badge'
 import StatCard from '@/components/StatCard'
+import OfficialFixturesWidget from '@/components/OfficialFixturesWidget'
 import { supabase } from '@/lib/supabase'
 import { getTenantProfile, scopeTeam, getLastKnownTeamId } from '@/lib/tenant'
 
@@ -738,106 +739,14 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* ── Official Fixtures & Results Widget (Analyst Exclusive) ── */}
-          {isAnalyst && (
-            <div className="card fade-up fade-up-1" style={{ padding: 0, overflow: 'hidden', border: '1.5px solid #99F6E4', background: '#FFFFFF', borderRadius: 16 }}>
-              <div className="dash-card-header" style={{ background: 'linear-gradient(90deg, #0F766E, #0D9488)', padding: '12px 16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <CalendarDays size={15} color="#CCFBF1" />
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: '#FFFFFF', margin: 0 }}>Official Fixtures &amp; Scores</h3>
-                </div>
-                <Link href="/performance" style={{ fontSize: 11, color: '#FFFFFF', fontWeight: 700, background: 'rgba(255,255,255,0.18)', padding: '3px 10px', borderRadius: 99, textDecoration: 'none' }}>
-                  + Manage
-                </Link>
-              </div>
-              <div style={{ padding: '6px 0' }}>
-                {upcomingOfficialFixtures.length === 0 && completedOfficialResults.length === 0 ? (
-                  <div style={{ padding: '18px 16px', textAlign: 'center', color: 'var(--text3)', fontSize: 12.5 }}>
-                    <div>No official fixtures logged yet.</div>
-                    <Link href="/performance" style={{ display: 'inline-block', marginTop: 6, color: '#0D9488', fontWeight: 700, textDecoration: 'none' }}>
-                      + Add official fixture or score
-                    </Link>
-                  </div>
-                ) : (
-                  <>
-                    {upcomingOfficialFixtures.length > 0 && (
-                      <div style={{ padding: '6px 14px 4px', fontSize: 10, fontWeight: 800, color: '#0F766E', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                        Upcoming Fixtures
-                      </div>
-                    )}
-                    {upcomingOfficialFixtures.map((fx, idx) => (
-                      <div key={fx.id || idx} style={{ padding: '8px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                          {fx.opponent_logo_url ? (
-                            <img src={fx.opponent_logo_url} alt={fx.opponent_name} style={{ width: 24, height: 24, borderRadius: 5, objectFit: 'contain', flexShrink: 0 }} />
-                          ) : (
-                            <div style={{ width: 24, height: 24, borderRadius: 5, background: '#F0FDFA', color: '#0F766E', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                              {(fx.opponent_name || 'OP').slice(0, 2).toUpperCase()}
-                            </div>
-                          )}
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {fx.is_home ? 'vs' : '@'} {fx.opponent_name}
-                            </div>
-                            <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>
-                              {new Date(fx.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · {fx.kickoff_time || '15:00'}
-                            </div>
-                          </div>
-                        </div>
-                        <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 7px', borderRadius: 5, background: fx.is_home ? '#EFF6FF' : '#F3E8FF', color: fx.is_home ? '#1D4ED8' : '#7C3AED', flexShrink: 0 }}>
-                          {fx.is_home ? 'H' : 'A'}
-                        </span>
-                      </div>
-                    ))}
-
-                    {completedOfficialResults.length > 0 && (
-                      <div style={{ padding: '8px 14px 4px', fontSize: 10, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                        Recent Results
-                      </div>
-                    )}
-                    {completedOfficialResults.map((fx, idx) => {
-                      const ourScore = fx.is_home ? fx.home_score : fx.away_score
-                      const oppScore = fx.is_home ? fx.away_score : fx.home_score
-                      const res = ourScore !== null && oppScore !== null
-                        ? (ourScore > oppScore ? { l: 'W', bg: '#DCFCE7', c: '#15803D' } : ourScore < oppScore ? { l: 'L', bg: '#FEE2E2', c: '#DC2626' } : { l: 'D', bg: '#FEF3C7', c: '#B45309' })
-                        : null
-                      return (
-                        <div key={fx.id || idx} style={{ padding: '8px 14px', borderBottom: idx < completedOfficialResults.length - 1 ? '1px solid var(--border)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                            {fx.opponent_logo_url ? (
-                              <img src={fx.opponent_logo_url} alt={fx.opponent_name} style={{ width: 24, height: 24, borderRadius: 5, objectFit: 'contain', flexShrink: 0 }} />
-                            ) : (
-                              <div style={{ width: 24, height: 24, borderRadius: 5, background: '#F1F5F9', color: '#475569', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                {(fx.opponent_name || 'OP').slice(0, 2).toUpperCase()}
-                              </div>
-                            )}
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {fx.is_home ? 'vs' : '@'} {fx.opponent_name}
-                              </div>
-                              <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>
-                                {new Date(fx.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                              </div>
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                            <span style={{ fontSize: 12, fontWeight: 900, color: '#0F172A', background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '2px 7px', borderRadius: 6 }}>
-                              {fx.home_score ?? '—'} - {fx.away_score ?? '—'}
-                            </span>
-                            {res && (
-                              <span style={{ width: 20, height: 20, borderRadius: 5, background: res.bg, color: res.c, fontSize: 10, fontWeight: 900, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {res.l}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </>
-                )}
-              </div>
-            </div>
-          )}
+          {/* ── Official Fixtures & Scorelines Widget (Visible to All Roles) ── */}
+          <OfficialFixturesWidget
+            fixtures={fixtures}
+            clubName={clubName || 'Our Club'}
+            clubLogo={clubLogo}
+            canManage={isAnalyst || userRole === 'superadmin'}
+            showLink={isAnalyst || isAdmin || isFullAdmin}
+          />
 
           {/* ── Match Evaluations & Drafts Widget (Analyst Exclusive) ── */}
           {isAnalyst && (

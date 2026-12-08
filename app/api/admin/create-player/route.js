@@ -163,6 +163,8 @@ export async function POST(req) {
           team_id: resolvedTeamId,
           athlete_id: athlete_id,
           is_active: true,
+          registration_status: 'approved',
+          approved_at: new Date().toISOString(),
           email,
           username: username.trim(),
           phone: recipientPhone || null,

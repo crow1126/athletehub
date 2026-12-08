@@ -29,17 +29,7 @@ serve(async (req) => {
       return new Response("ok", { status: 200 })
     }
 
-    const { full_name, email, club_name, role, event } = record
-
-    // Skip non-admin roles (players, physio, coach, etc. — their accounts are created
-    // by their club admin and must NOT generate superadmin notifications).
-    if (role && role !== "admin") {
-      console.log("Skipping notification for non-admin role:", role)
-      return new Response(
-        JSON.stringify({ success: true, skipped: true, reason: "non-admin role" }),
-        { status: 200, headers: corsHeaders }
-      )
-    }
+    const { full_name, email, club_name, role, event, registration_status, is_active } = record
 
     // Skip internal / synthetic emails used for admin-created accounts
     // e.g. player@players.apextrack.internal  or  staff@apex.local
@@ -58,15 +48,15 @@ serve(async (req) => {
       )
     }
 
-    // Determine which event triggered the notification
-    // event = "verified" means user clicked the email verification link and activated their account
-    // event = "registered" (or absent) means they just signed up — we now skip sending anything for
-    //          registration and wait for verification instead.
-    const isVerified = event === "verified"
-    if (!isVerified) {
-      // Registration-only trigger — superadmin will see it in the dashboard.
-      // No email is sent until the user verifies. This prevents "Pending Email Verification" spam.
-      console.log("Skipping superadmin email for unverified registration. User will appear in dashboard once verified.")
+    // Determine which scenario triggered the notification:
+    // Scenario 1: event === "verified" -> First-time club admin verified their email and was auto-approved.
+    // Scenario 2: registration_status === "approved" && is_active === true (from INSERT) -> Admin issued a login directly (pre-approved, no verification needed).
+    // Anything else (e.g. pending_email_verification on signup) -> Skip so no "Pending Verification" email is sent.
+    const isVerifiedSignup = event === "verified"
+    const isIssuedLogin = !isVerifiedSignup && registration_status === "approved" && is_active !== false
+
+    if (!isVerifiedSignup && !isIssuedLogin) {
+      console.log("Skipping superadmin email for unverified registration. User will trigger notification once verified.")
       return new Response(
         JSON.stringify({ success: true, skipped: true, reason: "awaiting verification" }),
         { status: 200, headers: corsHeaders }
@@ -76,10 +66,28 @@ serve(async (req) => {
     // ── Build superadmin notification email ───────────────────────────────
     const displayName = full_name && full_name.trim() ? full_name.trim() : "A new user"
     const displayClub = club_name && club_name.trim() ? club_name.trim() : "Not specified"
+    const roleLabel = (role || "admin").replace(/_/g, " ")
     const verifiedAt = new Date().toLocaleString("en-GB", {
       day: "2-digit", month: "short", year: "numeric",
       hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra"
     })
+
+    const headerSubtitle = isIssuedLogin
+      ? "Staff / Member Login Issued (Pre-Approved)"
+      : "First-Time Club Registration Verified & Auto-Approved"
+    const headline = isIssuedLogin
+      ? "New login issued by Club Administrator"
+      : "New club verified and automatically approved"
+    const bodyDesc = isIssuedLogin
+      ? `<strong style="color:#1A3A3A;">${displayName}</strong> (${roleLabel}) has been issued an account by their club administrator. No email verification is required and the account is already <strong>Approved &amp; Active</strong>.`
+      : `<strong style="color:#1A3A3A;">${displayName}</strong> has verified their email address. Their club workspace is now active and marked as <strong>Approved</strong> in the Superadmin Dashboard.`
+    const statusPill = isIssuedLogin ? "Pre-Approved (Admin Issued)" : "Approved &amp; Active"
+    const footerNote = isIssuedLogin
+      ? "Account issued by club admin — no manual verification or approval required."
+      : "No manual approval required — 30-day trial started automatically."
+    const emailSubject = isIssuedLogin
+      ? `Login Issued (Approved): ${displayName} (${displayClub}) - ApexTrack GH`
+      : `Club Approved & Verified: ${displayClub} - ApexTrack GH`
 
     const adminHtml =
       '<div style="font-family:\'Helvetica Neue\',Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;background:#F9FAFB;padding:24px;">' +
@@ -89,26 +97,26 @@ serve(async (req) => {
       '<div style="display:inline-flex;align-items:center;gap:10px;margin-bottom:4px;">' +
       '<span style="color:#FFFCF6;font-size:20px;font-weight:800;letter-spacing:-0.5px;">ApexTrack GH</span>' +
       '</div>' +
-      '<p style="color:rgba(255,252,246,0.8);margin:8px 0 0;font-size:13px;">Club Account Verified &amp; Auto-Approved</p>' +
+      '<p style="color:rgba(255,252,246,0.8);margin:8px 0 0;font-size:13px;">' + headerSubtitle + '</p>' +
       '</div>' +
 
       // Body card
       '<div style="background:#FFFFFF;border-radius:0 0 16px 16px;border:1px solid #E5EDF0;border-top:none;padding:28px;">' +
-      '<p style="color:#1A3A3A;font-size:14px;margin:0 0 14px;font-weight:700;">New club verified and automatically approved</p>' +
-      '<p style="color:#4B6B6B;font-size:13px;line-height:1.65;margin:0 0 20px;">' +
-      '<strong style="color:#1A3A3A;">' + displayName + '</strong> has verified their email address. Their club workspace is now active and marked as <strong>Approved</strong> in the Superadmin Dashboard.' +
-      '</p>' +
+      '<p style="color:#1A3A3A;font-size:14px;margin:0 0 14px;font-weight:700;">' + headline + '</p>' +
+      '<p style="color:#4B6B6B;font-size:13px;line-height:1.65;margin:0 0 20px;">' + bodyDesc + '</p>' +
 
       // Info table
       '<div style="background:#F4FAFA;border:1px solid #D6ECEC;border-radius:10px;padding:16px 20px;margin-bottom:22px;">' +
       '<table style="width:100%;border-collapse:collapse;">' +
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;width:80px;">CLUB</td>' +
       '<td style="padding:6px 0;font-size:13px;color:#1A3A3A;font-weight:700;">' + displayClub + '</td></tr>' +
+      '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">ROLE</td>' +
+      '<td style="padding:6px 0;font-size:13px;color:#1A3A3A;font-weight:600;text-transform:capitalize;">' + roleLabel + '</td></tr>' +
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">EMAIL</td>' +
       '<td style="padding:6px 0;font-size:13px;"><a href="mailto:' + email + '" style="color:#007A7A;text-decoration:none;">' + email + '</a></td></tr>' +
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">STATUS</td>' +
-      '<td style="padding:6px 0;"><span style="display:inline-block;background:#D1FAE5;color:#065F46;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">Approved &amp; Active</span></td></tr>' +
-      '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">VERIFIED</td>' +
+      '<td style="padding:6px 0;"><span style="display:inline-block;background:#D1FAE5;color:#065F46;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">' + statusPill + '</span></td></tr>' +
+      '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">TIME</td>' +
       '<td style="padding:6px 0;font-size:12px;color:#4B6B6B;">' + verifiedAt + ' (GMT)</td></tr>' +
       '</table>' +
       '</div>' +
@@ -116,7 +124,7 @@ serve(async (req) => {
       // CTA button
       '<a href="' + APP_URL + '/superadmin" style="display:block;text-align:center;background:linear-gradient(135deg,#005F5F,#008080);color:#FFFCF6;text-decoration:none;padding:13px 20px;border-radius:12px;font-weight:700;font-size:13px;letter-spacing:0.2px;">View in Superadmin Dashboard</a>' +
 
-      '<p style="color:#9BB5B5;font-size:11px;text-align:center;margin:16px 0 0;">No manual approval required — 30-day trial started automatically.</p>' +
+      '<p style="color:#9BB5B5;font-size:11px;text-align:center;margin:16px 0 0;">' + footerNote + '</p>' +
       '</div>' +
 
       // Footer
@@ -124,12 +132,14 @@ serve(async (req) => {
       '</div>'
 
     const adminText = [
-      'ApexTrack GH - Club Verified & Auto-Approved',
+      `ApexTrack GH - ${headerSubtitle}`,
       '',
-      `${displayName} (${email}) has verified their email address.`,
+      isIssuedLogin
+        ? `${displayName} (${email}) was issued a ${roleLabel} login by their club administrator. No email verification is required.`
+        : `${displayName} (${email}) has verified their email address and is automatically approved.`,
       `Club: ${displayClub}`,
-      'Status: Approved & Active (30-day trial started automatically)',
-      `Verified: ${verifiedAt} (GMT)`,
+      `Status: ${isIssuedLogin ? 'Pre-Approved (Admin Issued)' : 'Approved & Active'}`,
+      `Time: ${verifiedAt} (GMT)`,
       '',
       `Superadmin Dashboard: ${APP_URL}/superadmin`,
     ].join('\n')
@@ -144,7 +154,7 @@ serve(async (req) => {
         from: "ApexTrack GH <notifications@apextrackgh.com>",
         to: [SUPERADMIN_EMAIL],
         reply_to: email,
-        subject: "Club Approved & Verified: " + displayClub + " - ApexTrack GH",
+        subject: emailSubject,
         html: adminHtml,
         text: adminText,
       }),

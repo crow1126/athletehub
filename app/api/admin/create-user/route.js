@@ -253,6 +253,8 @@ export async function POST(req) {
           role: profileDbRole,
           team_id: resolvedTeamId,
           is_active: true,
+          registration_status: 'approved',
+          approved_at: new Date().toISOString(),
           email,
           username: username || null,
           phone: recipientPhone || null,

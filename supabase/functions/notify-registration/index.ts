@@ -87,18 +87,16 @@ serve(async (req) => {
       // Header card
       '<div style="background:linear-gradient(135deg,#004F4F 0%,#007A7A 100%);border-radius:16px 16px 0 0;padding:32px 28px 28px;text-align:center;">' +
       '<div style="display:inline-flex;align-items:center;gap:10px;margin-bottom:4px;">' +
-      '<div style="width:40px;height:40px;background:rgba(255,255,255,0.15);border-radius:10px;display:flex;align-items:center;justify-content:center;">' +
-      '<span style="font-size:22px;">✅</span></div>' +
-      '<span style="color:#FFFCF6;font-size:20px;font-weight:800;letter-spacing:-0.5px;">Apex Track</span>' +
+      '<span style="color:#FFFCF6;font-size:20px;font-weight:800;letter-spacing:-0.5px;">ApexTrack GH</span>' +
       '</div>' +
-      '<p style="color:rgba(255,252,246,0.75);margin:8px 0 0;font-size:13px;">Club Registration Verified</p>' +
+      '<p style="color:rgba(255,252,246,0.8);margin:8px 0 0;font-size:13px;">Club Account Verified &amp; Auto-Approved</p>' +
       '</div>' +
 
       // Body card
       '<div style="background:#FFFFFF;border-radius:0 0 16px 16px;border:1px solid #E5EDF0;border-top:none;padding:28px;">' +
-      '<p style="color:#1A3A3A;font-size:14px;margin:0 0 20px;font-weight:600;">New club account activated 🎉</p>' +
+      '<p style="color:#1A3A3A;font-size:14px;margin:0 0 14px;font-weight:700;">New club verified and automatically approved</p>' +
       '<p style="color:#4B6B6B;font-size:13px;line-height:1.65;margin:0 0 20px;">' +
-      '<strong style="color:#1A3A3A;">' + displayName + '</strong> has verified their email and their club account is now active.' +
+      '<strong style="color:#1A3A3A;">' + displayName + '</strong> has verified their email address. Their club workspace is now active and marked as <strong>Approved</strong> in the Superadmin Dashboard.' +
       '</p>' +
 
       // Info table
@@ -109,21 +107,32 @@ serve(async (req) => {
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">EMAIL</td>' +
       '<td style="padding:6px 0;font-size:13px;"><a href="mailto:' + email + '" style="color:#007A7A;text-decoration:none;">' + email + '</a></td></tr>' +
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">STATUS</td>' +
-      '<td style="padding:6px 0;"><span style="display:inline-block;background:#D1FAE5;color:#065F46;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">✓ Verified & Active</span></td></tr>' +
+      '<td style="padding:6px 0;"><span style="display:inline-block;background:#D1FAE5;color:#065F46;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;">Approved &amp; Active</span></td></tr>' +
       '<tr><td style="padding:6px 0;font-size:12px;color:#6B9494;font-weight:600;">VERIFIED</td>' +
       '<td style="padding:6px 0;font-size:12px;color:#4B6B6B;">' + verifiedAt + ' (GMT)</td></tr>' +
       '</table>' +
       '</div>' +
 
       // CTA button
-      '<a href="' + APP_URL + '/superadmin" style="display:block;text-align:center;background:linear-gradient(135deg,#005F5F,#008080);color:#FFFCF6;text-decoration:none;padding:13px 20px;border-radius:12px;font-weight:700;font-size:13px;letter-spacing:0.2px;">View in Superadmin Dashboard →</a>' +
+      '<a href="' + APP_URL + '/superadmin" style="display:block;text-align:center;background:linear-gradient(135deg,#005F5F,#008080);color:#FFFCF6;text-decoration:none;padding:13px 20px;border-radius:12px;font-weight:700;font-size:13px;letter-spacing:0.2px;">View in Superadmin Dashboard</a>' +
 
-      '<p style="color:#9BB5B5;font-size:11px;text-align:center;margin:16px 0 0;">This club has a 30-day trial running. Review anytime from your dashboard.</p>' +
+      '<p style="color:#9BB5B5;font-size:11px;text-align:center;margin:16px 0 0;">No manual approval required — 30-day trial started automatically.</p>' +
       '</div>' +
 
       // Footer
-      '<p style="color:#B0C8C8;font-size:10px;text-align:center;margin:16px 0 0;">Apex Track · Ghana · apextrackgh.com</p>' +
+      '<p style="color:#B0C8C8;font-size:10px;text-align:center;margin:16px 0 0;">ApexTrack GH · apextrackgh.com</p>' +
       '</div>'
+
+    const adminText = [
+      'ApexTrack GH - Club Verified & Auto-Approved',
+      '',
+      `${displayName} (${email}) has verified their email address.`,
+      `Club: ${displayClub}`,
+      'Status: Approved & Active (30-day trial started automatically)',
+      `Verified: ${verifiedAt} (GMT)`,
+      '',
+      `Superadmin Dashboard: ${APP_URL}/superadmin`,
+    ].join('\n')
 
     const adminRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -132,10 +141,12 @@ serve(async (req) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: "Apex Track <admin@apextrackgh.com>",
+        from: "ApexTrack GH <notifications@apextrackgh.com>",
         to: [SUPERADMIN_EMAIL],
-        subject: "✅ Club Verified: " + displayClub + " is now active",
+        reply_to: email,
+        subject: "Club Approved & Verified: " + displayClub + " - ApexTrack GH",
         html: adminHtml,
+        text: adminText,
       }),
     })
 

@@ -60,12 +60,14 @@ serve(async (req: Request) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: "Apex Track <admin@apextrackgh.com>",
+        from: "ApexTrack GH <noreply@apextrackgh.com>",
         to: [email],
+        reply_to: SUPERADMIN_EMAIL,
         subject: needsVerification
-          ? "Confirm your email - Apex Track"
-          : "Welcome to Apex Track - Your 30-day trial is active!",
+          ? "Confirm your email - ApexTrack GH"
+          : "Welcome to ApexTrack GH - Your 30-day trial is active",
         html: welcomeHtml,
+        text: `Hi ${full_name || 'there'},\n\n${instructionText}\n\n${buttonUrl}\n\n${footerText}`,
       }),
     })
 

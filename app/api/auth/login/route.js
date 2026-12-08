@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { activateUserProfile } from '@/lib/activateUser'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const ANON_KEY     = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -104,11 +105,31 @@ export async function POST(req) {
     }
 
     // Fetch user profile
-    const { data: profile } = await adminDb
+    let { data: profile } = await adminDb
       .from('profiles')
       .select('id, full_name, role, team_id, registration_status, is_active, club_name, club_logo_url')
       .eq('id', authData.user.id)
       .maybeSingle()
+
+    // Auto-approve if user confirmed email via Supabase link but activation step wasn't completed yet
+    const isEmailConfirmed = !!(authData.user.email_confirmed_at || authData.user.confirmed_at)
+    if (
+      isEmailConfirmed &&
+      profile &&
+      profile.registration_status === 'pending_email_verification'
+    ) {
+      try {
+        const actRes = await activateUserProfile(adminDb, authData.user.id)
+        profile = {
+          ...profile,
+          is_active: true,
+          registration_status: 'approved',
+          team_id: actRes?.team_id || profile.team_id,
+        }
+      } catch (actErr) {
+        console.warn('[api/auth/login] Auto-activation warning:', actErr?.message)
+      }
+    }
 
     if (profile?.is_active === false) {
       return NextResponse.json({ error: 'Your account is currently inactive. Contact your club administrator.' }, { status: 403 })

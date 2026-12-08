@@ -104,10 +104,13 @@ function ConfirmContent() {
       activationAttempted = true
 
       try {
-        // 1. If we have a code (PKCE flow), send to server callback
+        // 1. If we have a code (PKCE flow), exchange it directly for a session
         if (code) {
-          window.location.replace(`/auth/callback${window.location.search}`)
-          return
+          const { data: exchData, error: exchErr } = await supabase.auth.exchangeCodeForSession(code)
+          if (exchErr) {
+            throw new Error(exchErr.message || 'Verification failed. The link may have expired.')
+          }
+          session = exchData?.session
         }
 
         // 1.5. If we have token_hash and type, verify it directly on the client

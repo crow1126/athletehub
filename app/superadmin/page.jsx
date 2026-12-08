@@ -300,10 +300,17 @@ const IconAnalytics = () => (
   </svg>
 )
 
+const IconBot = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="11" width="18" height="10" rx="2" /><circle cx="12" cy="5" r="2" /><path d="M12 7v4" /><line x1="8" y1="16" x2="8" y2="16" /><line x1="16" y1="16" x2="16" y2="16" />
+  </svg>
+)
+
 const NAV_ITEMS = [
   { id:'users',       label:'User Accounts',    icon:<IconUsers /> },
   { id:'clubs',       label:'Clubs & Teams',    icon:<IconClubs /> },
   { id:'league_teams',label:'GPL League Teams', icon:<IconGlobe /> },
+  { id:'bug_bot',     label:'Bug & Support Bot',icon:<IconBot /> },
   { id:'analytics',   label:'Analytics & Clicks', icon:<IconAnalytics /> },
   { id:'maintenance', label:'Database & Roots', icon:<IconMaintenance /> },
   { id:'settings',    label:'System Settings',  icon:<IconSettings size={18} /> },
@@ -424,6 +431,15 @@ export default function SuperadminPage() {
   const [ltActive, setLtActive] = useState(true)
   const [ltSaving, setLtSaving] = useState(false)
   const [ltSearch, setLtSearch] = useState('')
+
+  // Bug & Memory Support Bot States
+  const [bugScan, setBugScan] = useState(null)
+  const [bugLoading, setBugLoading] = useState(false)
+  const [bugFixing, setBugFixing] = useState('')
+  const [botQuestion, setBotQuestion] = useState('')
+  const [botMessages, setBotMessages] = useState([
+    { role: 'bot', text: 'Hello! I am the ApexTrack Memory & Support Bot. Run a full scan or ask me about any bugs, pending verifications, fixtures, suspensions, or runtime errors.' }
+  ])
 
   // Close mobile nav when section changes
   useEffect(() => { setMobileNav(false) }, [section])
@@ -583,7 +599,67 @@ export default function SuperadminPage() {
     }
   }
 
+  const runBugScan = useCallback(async () => {
+    setBugLoading(true)
+    try {
+      const data = await fetchWithAuth('/api/superadmin/bug-bot')
+      setBugScan(data)
+    } catch (err) {
+      showToast('Bug scan failed: ' + err.message, 'error')
+    } finally {
+      setBugLoading(false)
+    }
+  }, [fetchWithAuth])
+
+  async function runBugAutoFix(action) {
+    setBugFixing(action)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/superadmin/bug-bot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`,
+        },
+        body: JSON.stringify({ action }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Auto-fix failed')
+      showToast(data.message || 'Auto-fix completed!')
+      await runBugScan()
+      if (action === 'fix_pending_verified') loadProfiles()
+    } catch (err) {
+      showToast(err.message, 'error')
+    } finally {
+      setBugFixing('')
+    }
+  }
+
+  async function askBugBot(e) {
+    if (e) e.preventDefault()
+    const q = botQuestion.trim()
+    if (!q) return
+    setBotMessages(prev => [...prev, { role: 'user', text: q }])
+    setBotQuestion('')
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/api/superadmin/bug-bot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session?.access_token}`,
+        },
+        body: JSON.stringify({ action: 'ask', question: q }),
+      })
+      const data = await res.json()
+      setBotMessages(prev => [...prev, { role: 'bot', text: data.reply || data.error || 'No response.' }])
+    } catch (err) {
+      setBotMessages(prev => [...prev, { role: 'bot', text: 'Error: ' + err.message }])
+    }
+  }
+
   useEffect(() => { if (authOk && section === 'league_teams') { loadLeagueTeams() } }, [authOk, section, loadLeagueTeams])
+  useEffect(() => { if (authOk && section === 'bug_bot') { runBugScan() } }, [authOk, section, runBugScan])
   useEffect(() => { if (authOk) { loadProfiles(); loadTeams() } }, [authOk, loadProfiles, loadTeams])
   useEffect(() => { if (authOk && section === 'maintenance') { loadTable(dbTable) } }, [authOk, section, dbTable, loadTable])
   useEffect(() => { if (authOk && section === 'analytics') { loadClicks() } }, [authOk, section, loadClicks])
@@ -2405,6 +2481,126 @@ export default function SuperadminPage() {
                 </div>
               )
             })()}
+
+            {/* ── SITE BUG & MEMORY SUPPORT BOT ── */}
+            {section === 'bug_bot' && (
+              <div style={{ display:'flex', flexDirection:'column', gap:18 }}>
+                <div style={{ background:'linear-gradient(135deg,#0F172A,#1E293B)', borderRadius:16, padding:'22px 24px', color:'#FFFFFF', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:12 }}>
+                  <div>
+                    <div style={{ fontSize:11, fontWeight:800, letterSpacing:'0.1em', textTransform:'uppercase', color:'#5EEAD4' }}>Automated Diagnostics &amp; Error Memory</div>
+                    <h2 style={{ fontSize:20, fontWeight:800, margin:'4px 0 2px', color:'#FFFFFF' }}>ApexTrack Bug &amp; Support Bot</h2>
+                    <p style={{ fontSize:12.5, color:'#CBD5E1', margin:0 }}>Scans auth approvals, fixtures, suspensions, medical records, tenants, and runtime JS errors automatically.</p>
+                  </div>
+                  <button type="button" onClick={runBugScan} disabled={bugLoading}
+                    style={{ background:'linear-gradient(135deg,#0D9488,#0F766E)', color:'#FFFFFF', border:'none', borderRadius:10, padding:'10px 18px', fontSize:13, fontWeight:800, cursor:bugLoading ? 'wait' : 'pointer' }}>
+                    {bugLoading ? 'Scanning Site...' : 'Run Full Site Scan'}
+                  </button>
+                </div>
+
+                {bugScan && (
+                  <>
+                    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(170px, 1fr))', gap:12 }}>
+                      {[
+                        { label:'Health Score', val:`${bugScan.healthScore}/100`, color: bugScan.healthScore >= 85 ? '#059669' : bugScan.healthScore >= 60 ? '#D97706' : '#DC2626', bg:'#F0FDFA' },
+                        { label:'Critical Bugs', val:bugScan.summary?.critical || 0, color:'#DC2626', bg:'#FEF2F2' },
+                        { label:'Warnings', val:bugScan.summary?.warnings || 0, color:'#D97706', bg:'#FFFBEB' },
+                        { label:'Runtime Errors', val:bugScan.summary?.runtimeErrorCount || 0, color:'#1D4ED8', bg:'#EFF6FF' },
+                      ].map(c => (
+                        <div key={c.label} className="sa-card" style={{ padding:'16px', background:c.bg, border:'1px solid #E2E8F0' }}>
+                          <div style={{ fontSize:11, fontWeight:700, color:'#64748B', textTransform:'uppercase' }}>{c.label}</div>
+                          <div style={{ fontSize:26, fontWeight:900, color:c.color, marginTop:4 }}>{c.val}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="sa-card" style={{ padding:'18px 20px' }}>
+                      <h3 style={{ fontSize:15, fontWeight:800, color:'#0F172A', margin:'0 0 12px' }}>
+                        Detected Issues ({bugScan.issues?.length || 0})
+                      </h3>
+                      {(bugScan.issues || []).length === 0 ? (
+                        <div style={{ padding:'18px', borderRadius:10, background:'#ECFDF5', color:'#065F46', fontSize:13, fontWeight:700 }}>
+                          All automated checks passed! Zero issues detected across the platform.
+                        </div>
+                      ) : (
+                        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+                          {bugScan.issues.map(iss => {
+                            const sevStyle = iss.severity === 'critical'
+                              ? { bg:'#FEF2F2', border:'#FECACA', badge:'#DC2626' }
+                              : iss.severity === 'warning'
+                              ? { bg:'#FFFBEB', border:'#FDE68A', badge:'#D97706' }
+                              : { bg:'#EFF6FF', border:'#BFDBFE', badge:'#2563EB' }
+                            return (
+                              <div key={iss.id} style={{ padding:'14px 16px', borderRadius:12, background:sevStyle.bg, border:`1px solid ${sevStyle.border}`, display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:12 }}>
+                                <div style={{ flex:'1 1 260px', minWidth:0 }}>
+                                  <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginBottom:4 }}>
+                                    <span style={{ fontSize:10, fontWeight:900, textTransform:'uppercase', background:sevStyle.badge, color:'#fff', padding:'2px 8px', borderRadius:99 }}>{iss.severity}</span>
+                                    <span style={{ fontSize:11, fontWeight:700, color:'#475569' }}>{iss.category}</span>
+                                  </div>
+                                  <div style={{ fontSize:14, fontWeight:800, color:'#0F172A' }}>{iss.title}</div>
+                                  <div style={{ fontSize:12, color:'#334155', marginTop:3, wordBreak:'break-word' }}>{iss.detail}</div>
+                                  <div style={{ fontSize:11.5, color:'#0F766E', fontWeight:600, marginTop:5 }}>Recommended: {iss.recommendation}</div>
+                                </div>
+                                {iss.autoFixAction && (
+                                  <button type="button" onClick={() => runBugAutoFix(iss.autoFixAction)} disabled={bugFixing === iss.autoFixAction}
+                                    style={{ background:'#0F766E', color:'#fff', border:'none', borderRadius:8, padding:'8px 14px', fontSize:12, fontWeight:700, cursor:'pointer', flexShrink:0 }}>
+                                    {bugFixing === iss.autoFixAction ? 'Fixing...' : 'Auto-Fix'}
+                                  </button>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="sa-card" style={{ padding:'18px 20px' }}>
+                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:10, marginBottom:12 }}>
+                        <h3 style={{ fontSize:15, fontWeight:800, color:'#0F172A', margin:0 }}>Runtime Error Memory ({bugScan.runtimeErrors?.length || 0} unique)</h3>
+                        {(bugScan.runtimeErrors?.length || 0) > 0 && (
+                          <button type="button" onClick={() => runBugAutoFix('clear_error_memory')}
+                            style={{ background:'#F1F5F9', color:'#334155', border:'1px solid #CBD5E1', borderRadius:8, padding:'6px 12px', fontSize:11.5, fontWeight:700, cursor:'pointer' }}>
+                            Clear Memory
+                          </button>
+                        )}
+                      </div>
+                      {(bugScan.runtimeErrors || []).length === 0 ? (
+                        <div style={{ fontSize:12.5, color:'#64748B' }}>No client-side JS errors captured yet.</div>
+                      ) : (
+                        <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                          {bugScan.runtimeErrors.slice(0, 10).map((err, i) => (
+                            <div key={i} style={{ padding:'10px 12px', borderRadius:10, background:'#F8FAFC', border:'1px solid #E2E8F0' }}>
+                              <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+                                <span style={{ fontSize:12.5, fontWeight:800, color:'#DC2626', wordBreak:'break-word' }}>{err.message}</span>
+                                <span style={{ fontSize:11, fontWeight:700, color:'#475569' }}>{err.count}x · {err.url}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {/* Support Memory Chat */}
+                <div className="sa-card" style={{ padding:'18px 20px' }}>
+                  <h3 style={{ fontSize:15, fontWeight:800, color:'#0F172A', margin:'0 0 12px' }}>Ask Support Memory Bot</h3>
+                  <div style={{ maxHeight:240, overflowY:'auto', display:'flex', flexDirection:'column', gap:8, padding:'10px', background:'#F8FAFC', borderRadius:10, border:'1px solid #E2E8F0', marginBottom:10 }}>
+                    {botMessages.map((m, idx) => (
+                      <div key={idx} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth:'88%', padding:'9px 12px', borderRadius:10, fontSize:12.5, lineHeight:1.5, whiteSpace:'pre-wrap', background: m.role === 'user' ? '#0F766E' : '#FFFFFF', color: m.role === 'user' ? '#FFFFFF' : '#0F172A', border: m.role === 'user' ? 'none' : '1px solid #E2E8F0' }}>
+                        {m.text}
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={askBugBot} style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                    <input value={botQuestion} onChange={e => setBotQuestion(e.target.value)} placeholder="Ask e.g. 'Any pending verifications?' or 'Check fixtures'..."
+                      style={{ flex:'1 1 220px', padding:'9px 12px', borderRadius:8, border:'1px solid #CBD5E1', fontSize:13 }} />
+                    <button type="submit" style={{ background:'#0F172A', color:'#fff', border:'none', borderRadius:8, padding:'9px 16px', fontSize:12.5, fontWeight:700, cursor:'pointer' }}>
+                      Ask Bot
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
 
             {section === 'analytics' && (() => {
               const pathsList     = getAggregatedStats(clicks, c => getCleanPath(c.url))

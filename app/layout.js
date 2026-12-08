@@ -6,6 +6,7 @@ import ClickTracker from '@/components/ClickTracker'
 import PWAProvider from '@/components/PWAProvider'
 import CapacitorProvider from '@/components/CapacitorProvider'
 import InstallPWAButton from '@/components/InstallPWAButton'
+import BugMonitor from '@/components/BugMonitor'
 
 const jakarta = Plus_Jakarta_Sans({ 
   subsets: ['latin'],
@@ -101,6 +102,7 @@ export default function RootLayout({ children }) {
         </AuthGuard>
         <InstallPWAButton />
         <ClickTracker />
+        <BugMonitor />
         <Analytics />
       </body>
     </html>

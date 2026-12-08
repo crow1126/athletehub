@@ -68,7 +68,7 @@ export default function OfficialFixturesWidget({
     .slice(0, 3)
 
   const completed = (fixtures || [])
-    .filter(f => f.status === 'completed' && f.home_score !== null && f.home_score !== undefined && f.away_score !== null && f.away_score !== undefined)
+    .filter(f => f.status === 'completed')
     .sort((a, b) => String(b.match_date || '').localeCompare(String(a.match_date || '')))
 
   const latestCompleted = completed[0] || null
@@ -202,7 +202,7 @@ export default function OfficialFixturesWidget({
                       boxShadow: '0 2px 6px rgba(15, 23, 42, 0.18)',
                     }}
                   >
-                    {latestCompleted.home_score} - {latestCompleted.away_score}
+                    {latestCompleted.home_score ?? '—'} - {latestCompleted.away_score ?? '—'}
                   </div>
 
                   {/* Away side */}

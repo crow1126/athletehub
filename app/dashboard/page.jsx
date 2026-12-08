@@ -699,6 +699,15 @@ export default function Dashboard() {
         {/* Right column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
+          {/* ── Official Fixtures & Scorelines Widget (Visible to All Roles) ── */}
+          <OfficialFixturesWidget
+            fixtures={fixtures}
+            clubName={clubName || 'Our Club'}
+            clubLogo={clubLogo}
+            canManage={isAnalyst || userRole === 'superadmin'}
+            showLink={isAnalyst || isAdmin || isFullAdmin}
+          />
+
           {/* Performance chart */}
           <div className="card fade-up" style={{ padding: '16px 18px' }}>
             <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 3 }}>Performance Overview</h2>
@@ -738,15 +747,6 @@ export default function Dashboard() {
               </div>
             </div>
           )}
-
-          {/* ── Official Fixtures & Scorelines Widget (Visible to All Roles) ── */}
-          <OfficialFixturesWidget
-            fixtures={fixtures}
-            clubName={clubName || 'Our Club'}
-            clubLogo={clubLogo}
-            canManage={isAnalyst || userRole === 'superadmin'}
-            showLink={isAnalyst || isAdmin || isFullAdmin}
-          />
 
           {/* ── Match Evaluations & Drafts Widget (Analyst Exclusive) ── */}
           {isAnalyst && (

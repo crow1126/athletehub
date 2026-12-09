@@ -44,9 +44,11 @@ function TeamCrest({ logoUrl, name, size = 28 }) {
 }
 
 function getResultBadge(fx) {
-  const ourScore = fx.is_home ? fx.home_score : fx.away_score
-  const oppScore = fx.is_home ? fx.away_score : fx.home_score
-  if (ourScore === null || ourScore === undefined || oppScore === null || oppScore === undefined) return null
+  if (fx.home_score === null && fx.away_score === null) return null
+  const h = fx.home_score ?? 0
+  const a = fx.away_score ?? 0
+  const ourScore = fx.is_home ? h : a
+  const oppScore = fx.is_home ? a : h
   if (ourScore > oppScore) return { l: 'W', bg: '#DCFCE7', c: '#15803D', border: '#86EFAC' }
   if (ourScore < oppScore) return { l: 'L', bg: '#FEE2E2', c: '#DC2626', border: '#FCA5A5' }
   return { l: 'D', bg: '#FEF3C7', c: '#B45309', border: '#FDE68A' }
@@ -202,7 +204,9 @@ export default function OfficialFixturesWidget({
                       boxShadow: '0 2px 6px rgba(15, 23, 42, 0.18)',
                     }}
                   >
-                    {latestCompleted.home_score ?? '—'} - {latestCompleted.away_score ?? '—'}
+                    {(latestCompleted.home_score !== null || latestCompleted.away_score !== null)
+                      ? `${latestCompleted.home_score ?? 0} - ${latestCompleted.away_score ?? 0}`
+                      : '— - —'}
                   </div>
 
                   {/* Away side */}

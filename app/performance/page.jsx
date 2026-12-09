@@ -261,6 +261,7 @@ export default function PerformancePage(){
     setEditFixId(fx.id)
     const matchedTeam = leagueTeams.find(t => t.id === fx.opponent_team_id || t.name?.toLowerCase() === fx.opponent_name?.toLowerCase())
     setFixCustomMode(!matchedTeam && !!fx.opponent_name)
+    const nextStatus = markCompleted ? 'completed' : (fx.status || 'scheduled')
     setFixForm({
       opponent_team_id: matchedTeam?.id || fx.opponent_team_id || '',
       opponent_name: fx.opponent_name || '',
@@ -270,9 +271,9 @@ export default function PerformancePage(){
       kickoff_time: fx.kickoff_time || '15:00',
       venue: fx.venue || '',
       is_home: fx.is_home !== false,
-      home_score: fx.home_score ?? '',
-      away_score: fx.away_score ?? '',
-      status: markCompleted ? 'completed' : (fx.status || 'scheduled'),
+      home_score: nextStatus === 'completed' ? (fx.home_score ?? '0') : (fx.home_score ?? ''),
+      away_score: nextStatus === 'completed' ? (fx.away_score ?? '0') : (fx.away_score ?? ''),
+      status: nextStatus,
       notes: fx.notes || '',
     })
     setShowFixModal(true)
@@ -282,11 +283,11 @@ export default function PerformancePage(){
     if (!fixForm.opponent_name.trim()) return alert('Select or enter opponent team name.')
     if (!fixForm.match_date) return alert('Match date is required.')
     if (!teamId) return alert('No active team assigned.')
-    if (fixForm.status === 'completed' && (fixForm.home_score === '' || fixForm.away_score === '')) {
-      return alert('Please enter both Home and Away scores for a completed match.')
-    }
     setSavingFix(true)
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fixForm.opponent_team_id || '')
+    const isComp = fixForm.status === 'completed'
+    const parsedHome = isComp ? (parseInt(fixForm.home_score === '' || fixForm.home_score === null ? '0' : fixForm.home_score, 10) || 0) : null
+    const parsedAway = isComp ? (parseInt(fixForm.away_score === '' || fixForm.away_score === null ? '0' : fixForm.away_score, 10) || 0) : null
     const payload = {
       team_id: teamId,
       opponent_team_id: isUuid ? fixForm.opponent_team_id : null,
@@ -297,8 +298,8 @@ export default function PerformancePage(){
       kickoff_time: fixForm.kickoff_time || '15:00',
       venue: fixForm.venue.trim() || null,
       is_home: !!fixForm.is_home,
-      home_score: fixForm.status === 'completed' && fixForm.home_score !== '' ? parseInt(fixForm.home_score, 10) : null,
-      away_score: fixForm.status === 'completed' && fixForm.away_score !== '' ? parseInt(fixForm.away_score, 10) : null,
+      home_score: parsedHome,
+      away_score: parsedAway,
       status: fixForm.status || 'scheduled',
       notes: fixForm.notes.trim() || null,
       updated_at: new Date().toISOString(),
@@ -559,10 +560,13 @@ export default function PerformancePage(){
               <div style={{ display:'flex', flexDirection:'column' }}>
                 {fixtures.map((fx, idx) => {
                   const isCompleted = fx.status === 'completed'
-                  const ourScore = fx.is_home ? fx.home_score : fx.away_score
-                  const oppScore = fx.is_home ? fx.away_score : fx.home_score
+                  const hasAnyScore = fx.home_score !== null || fx.away_score !== null
+                  const dispHome = fx.home_score ?? 0
+                  const dispAway = fx.away_score ?? 0
+                  const ourScore = fx.is_home ? dispHome : dispAway
+                  const oppScore = fx.is_home ? dispAway : dispHome
                   let resLabel = null, resBg = '#F1F5F9', resColor = '#475569'
-                  if (isCompleted && ourScore !== null && oppScore !== null) {
+                  if (isCompleted && hasAnyScore) {
                     if (ourScore > oppScore) { resLabel = 'W'; resBg = '#DCFCE7'; resColor = '#15803D' }
                     else if (ourScore < oppScore) { resLabel = 'L'; resBg = '#FEE2E2'; resColor = '#DC2626' }
                     else { resLabel = 'D'; resBg = '#FEF3C7'; resColor = '#B45309' }
@@ -593,10 +597,10 @@ export default function PerformancePage(){
                       </div>
 
                       <div className="perf-fixture-actions">
-                        {isCompleted && fx.home_score !== null && fx.away_score !== null ? (
+                        {isCompleted && hasAnyScore ? (
                           <div style={{ display:'flex', alignItems:'center', gap:7 }}>
                             <span style={{ fontSize:15, fontWeight:900, color:'#0F172A', background:'#F8FAFC', border:'1px solid #E2E8F0', padding:'4px 12px', borderRadius:8 }}>
-                              {fx.home_score} - {fx.away_score}
+                              {dispHome} - {dispAway}
                             </span>
                             {resLabel && (
                               <span style={{ width:24, height:24, borderRadius:6, background:resBg, color:resColor, display:'inline-flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:900 }}>
@@ -1067,7 +1071,12 @@ export default function PerformancePage(){
                       <button
                         key={st.id}
                         type="button"
-                        onClick={() => setFixForm(f => ({ ...f, status: st.id }))}
+                        onClick={() => setFixForm(f => ({
+                          ...f,
+                          status: st.id,
+                          home_score: st.id === 'completed' ? (f.home_score === '' || f.home_score === null ? '0' : f.home_score) : f.home_score,
+                          away_score: st.id === 'completed' ? (f.away_score === '' || f.away_score === null ? '0' : f.away_score) : f.away_score,
+                        }))}
                         style={{
                           padding: '9px 10px',
                           borderRadius: 10,

@@ -13,47 +13,99 @@ const CORE_TABLES = [
   'league_teams',
   'notices',
   'subscriptions',
-  'client_logs',
 ]
 
-async function runFullSiteScan(db) {
-  const issues = []
-  const healthyChecks = []
+const SCAN_AREAS = [
+  { id: 'database', label: 'Database & Tables' },
+  { id: 'auth', label: 'Auth & Approvals' },
+  { id: 'fixtures', label: 'Fixtures & Scorelines' },
+  { id: 'suspensions', label: 'Squad & Suspensions' },
+  { id: 'medical', label: 'Medical & Injuries' },
+  { id: 'tenants', label: 'Clubs, Billing & Player Hub' },
+  { id: 'endpoints', label: 'Live API & Edge Functions' },
+  { id: 'runtime', label: 'Runtime Error Memory' },
+]
 
-  // 1. Database & Schema Health
-  const tableResults = await Promise.all(
-    CORE_TABLES.map(async (tbl) => {
-      const { error } = await db.from(tbl).select('id').limit(1)
-      return { table: tbl, ok: !error, error: error?.message || null }
-    })
+async function runFullSiteScan(db, selectedAreas = null) {
+  const activeSet = new Set(
+    Array.isArray(selectedAreas) && selectedAreas.length > 0
+      ? selectedAreas
+      : SCAN_AREAS.map(a => a.id)
   )
-  const brokenTables = tableResults.filter(t => !t.ok)
-  if (brokenTables.length > 0) {
-    issues.push({
-      id: 'schema-missing-tables',
-      severity: 'critical',
-      category: 'Database & Schema',
-      title: `${brokenTables.length} core table(s) failed health check`,
-      detail: brokenTables.map(b => `${b.table}: ${b.error}`).join(' | '),
-      recommendation: 'Run pending Supabase SQL migrations in the SQL Editor.',
-      autoFixAction: null,
-      count: brokenTables.length,
-    })
-  } else {
-    healthyChecks.push(`All ${CORE_TABLES.length} core database tables reachable`)
+  const checks = []
+  const issues = []
+  const meta = { stuckPendingIds: [], servedSuspensionIds: [] }
+  let runtimeErrors = []
+  let rawLogsCount = 0
+
+  // Helper to record both a check result and (if not pass) an issue
+  const pushCheck = (check) => {
+    checks.push(check)
+    if (check.status !== 'pass') {
+      issues.push({
+        id: check.id,
+        severity: check.status === 'fail' ? 'critical' : 'warning',
+        category: check.areaLabel,
+        title: check.summary,
+        detail: check.detail,
+        recommendation: check.recommendation,
+        autoFixAction: check.autoFixAction || null,
+        count: check.issueCount || 1,
+      })
+    }
   }
 
-  // 2. Fetch core datasets in parallel for cross-system bug checks
+  // 1. Database & Schema Health
+  if (activeSet.has('database')) {
+    const t0 = Date.now()
+    const tableResults = await Promise.all(
+      CORE_TABLES.map(async (tbl) => {
+        const { count, error } = await db.from(tbl).select('id', { count: 'exact', head: true })
+        return { table: tbl, ok: !error, count: count ?? 0, error: error?.message || null }
+      })
+    )
+    const broken = tableResults.filter(t => !t.ok)
+    const totalRows = tableResults.reduce((s, t) => s + (t.count || 0), 0)
+    pushCheck({
+      id: 'database-tables',
+      area: 'database',
+      areaLabel: 'Database & Tables',
+      label: 'Core Supabase tables & row counts',
+      status: broken.length > 0 ? 'fail' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: CORE_TABLES.length,
+      issueCount: broken.length,
+      summary: broken.length > 0
+        ? `${broken.length} core table(s) unreachable`
+        : `All ${CORE_TABLES.length} core tables healthy (${totalRows} total records)`,
+      detail: broken.length > 0
+        ? broken.map(b => `${b.table}: ${b.error}`).join(' | ')
+        : tableResults.map(t => `${t.table}: ${t.count}`).join(' · '),
+      recommendation: broken.length > 0 ? 'Run pending Supabase SQL migrations in SQL Editor.' : 'No action needed.',
+    })
+  }
+
+  // Fetch shared datasets only for requested areas
+  const needProfiles = activeSet.has('auth') || activeSet.has('tenants')
+  const needTeams = activeSet.has('tenants')
+  const needSubs = activeSet.has('tenants')
+  const needAthletes = activeSet.has('suspensions') || activeSet.has('medical')
+  const needInjuries = activeSet.has('medical')
+  const needFixtures = activeSet.has('fixtures') || activeSet.has('suspensions')
+  const needStats = activeSet.has('suspensions')
+  const needAuthUsers = activeSet.has('auth')
+  const needLogs = activeSet.has('runtime')
+
   const [profRes, teamRes, subRes, athRes, injRes, fixRes, statRes, authUsersRes, logsRes] = await Promise.allSettled([
-    db.from('profiles').select('id, email, full_name, role, team_id, athlete_id, registration_status, is_active, club_name'),
-    db.from('teams').select('id, name'),
-    db.from('subscriptions').select('id, team_id, plan, status'),
-    db.from('athletes').select('id, name, team_id, status'),
-    db.from('injuries').select('id, athlete_id, team_id, status'),
-    db.from('fixtures').select('id, team_id, opponent_name, match_date, is_home, status, home_score, away_score'),
-    db.from('performance_stats').select('id, athlete_id, team_id, match_date, opponent, notes'),
-    db.auth.admin.listUsers({ perPage: 1000 }),
-    db.from('client_logs').select('*').eq('level', 'error').order('created_at', { ascending: false }).limit(60),
+    needProfiles ? db.from('profiles').select('id, email, full_name, role, team_id, athlete_id, registration_status, is_active, club_name') : Promise.resolve({ data: [] }),
+    needTeams ? db.from('teams').select('id, name') : Promise.resolve({ data: [] }),
+    needSubs ? db.from('subscriptions').select('id, team_id, plan, status') : Promise.resolve({ data: [] }),
+    needAthletes ? db.from('athletes').select('id, name, team_id, status') : Promise.resolve({ data: [] }),
+    needInjuries ? db.from('injuries').select('id, athlete_id, team_id, status') : Promise.resolve({ data: [] }),
+    needFixtures ? db.from('fixtures').select('id, team_id, opponent_name, match_date, is_home, status, home_score, away_score') : Promise.resolve({ data: [] }),
+    needStats ? db.from('performance_stats').select('id, athlete_id, team_id, match_date, opponent, notes') : Promise.resolve({ data: [] }),
+    needAuthUsers ? db.auth.admin.listUsers({ perPage: 1000 }) : Promise.resolve({ data: { users: [] } }),
+    needLogs ? db.from('client_logs').select('*').eq('level', 'error').order('created_at', { ascending: false }).limit(60) : Promise.resolve({ data: [] }),
   ])
 
   const profiles = profRes.status === 'fulfilled' ? (profRes.value?.data || []) : []
@@ -64,199 +116,295 @@ async function runFullSiteScan(db) {
   const fixtures = fixRes.status === 'fulfilled' ? (fixRes.value?.data || []) : []
   const stats = statRes.status === 'fulfilled' ? (statRes.value?.data || []) : []
   const authUsers = authUsersRes.status === 'fulfilled' ? (authUsersRes.value?.data?.users || []) : []
-  const rawLogs = logsRes.status === 'fulfilled' ? (logsRes.value?.data || []) : []
+  const rawLogs = logsRes.status === 'fulfilled' && !logsRes.value?.error ? (logsRes.value?.data || []) : []
+  const logsTableMissing = logsRes.status === 'fulfilled' && !!logsRes.value?.error
 
-  // 3. Auth & Email Verification Sync Check
-  const authById = new Map(authUsers.map(u => [u.id, u]))
-  const stuckPending = profiles.filter(p => {
-    if (p.registration_status !== 'pending_email_verification') return false
-    const au = authById.get(p.id)
-    return !!(au && (au.email_confirmed_at || au.confirmed_at))
-  })
-  if (stuckPending.length > 0) {
-    issues.push({
-      id: 'stuck-pending-verification',
-      severity: 'critical',
-      category: 'Auth & Approvals',
-      title: `${stuckPending.length} email-verified user(s) still marked Pending in Superadmin`,
-      detail: stuckPending.map(p => `${p.full_name || p.email} (${p.club_name || 'No club'})`).join(', '),
-      recommendation: 'Click Auto-Fix to approve these verified accounts and provision their clubs.',
-      autoFixAction: 'fix_pending_verified',
-      count: stuckPending.length,
+  // 2. Auth & Email Verification Sync
+  if (activeSet.has('auth')) {
+    const t0 = Date.now()
+    const authById = new Map(authUsers.map(u => [u.id, u]))
+    const stuckPending = profiles.filter(p => {
+      if (p.registration_status !== 'pending_email_verification') return false
+      const au = authById.get(p.id)
+      return !!(au && (au.email_confirmed_at || au.confirmed_at))
     })
-  } else {
-    healthyChecks.push('All email-confirmed users are synced as Approved')
+    meta.stuckPendingIds = stuckPending.map(p => p.id)
+    pushCheck({
+      id: 'auth-verification-sync',
+      area: 'auth',
+      areaLabel: 'Auth & Approvals',
+      label: 'Email verification vs Superadmin approval sync',
+      status: stuckPending.length > 0 ? 'fail' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: profiles.length,
+      issueCount: stuckPending.length,
+      summary: stuckPending.length > 0
+        ? `${stuckPending.length} email-verified user(s) still marked Pending`
+        : `Checked ${profiles.length} user profiles — all email-verified users are Approved`,
+      detail: stuckPending.length > 0
+        ? stuckPending.map(p => `${p.full_name || p.email} (${p.club_name || 'No club'})`).join(', ')
+        : `${authUsers.length} auth accounts cross-checked with ${profiles.length} profiles.`,
+      recommendation: stuckPending.length > 0 ? 'Click Auto-Fix to approve these verified accounts.' : 'No action needed.',
+      autoFixAction: stuckPending.length > 0 ? 'fix_pending_verified' : null,
+    })
   }
 
-  // 4. Fixtures & Scoreline Integrity
-  const completedNoScore = fixtures.filter(f => f.status === 'completed' && (f.home_score === null || f.away_score === null))
-  if (completedNoScore.length > 0) {
-    issues.push({
-      id: 'completed-fixtures-no-score',
-      severity: 'warning',
-      category: 'Fixtures & Scores',
-      title: `${completedNoScore.length} completed fixture(s) missing scorelines`,
-      detail: completedNoScore.slice(0, 5).map(f => `${f.opponent_name} (${f.match_date})`).join(', '),
-      recommendation: 'Analysts should edit these fixtures in Performance and enter Home & Away scores.',
-      autoFixAction: null,
-      count: completedNoScore.length,
+  // 3. Fixtures & Scorelines
+  if (activeSet.has('fixtures')) {
+    const t0 = Date.now()
+    const completedNoScore = fixtures.filter(f => f.status === 'completed' && (f.home_score === null || f.away_score === null))
+    const fixKeys = new Map()
+    const dupFixtures = []
+    fixtures.forEach(f => {
+      const key = `${f.team_id}|${f.match_date}|${!!f.is_home}|${(f.opponent_name || '').trim().toLowerCase()}`
+      if (fixKeys.has(key)) dupFixtures.push(f)
+      else fixKeys.set(key, f)
     })
-  } else {
-    healthyChecks.push('All completed fixtures have valid scorelines')
+
+    pushCheck({
+      id: 'fixtures-completed-scores',
+      area: 'fixtures',
+      areaLabel: 'Fixtures & Scorelines',
+      label: 'Completed fixtures scoreline check',
+      status: completedNoScore.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: fixtures.length,
+      issueCount: completedNoScore.length,
+      summary: completedNoScore.length > 0
+        ? `${completedNoScore.length} completed fixture(s) missing scorelines`
+        : `Checked ${fixtures.length} fixture(s) — all completed matches have scores`,
+      detail: completedNoScore.length > 0
+        ? completedNoScore.slice(0, 5).map(f => `${f.opponent_name} (${f.match_date})`).join(', ')
+        : 'All completed fixtures contain valid Home & Away scores.',
+      recommendation: completedNoScore.length > 0 ? 'Edit those fixtures in Performance and enter Home & Away scores.' : 'No action needed.',
+    })
+
+    pushCheck({
+      id: 'fixtures-duplicates',
+      area: 'fixtures',
+      areaLabel: 'Fixtures & Scorelines',
+      label: 'Duplicate fixture check',
+      status: dupFixtures.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: fixtures.length,
+      issueCount: dupFixtures.length,
+      summary: dupFixtures.length > 0
+        ? `${dupFixtures.length} duplicate fixture record(s) found`
+        : `Checked ${fixtures.length} fixture(s) — zero duplicates`,
+      detail: dupFixtures.length > 0
+        ? dupFixtures.slice(0, 5).map(f => `${f.opponent_name} on ${f.match_date}`).join(', ')
+        : 'Each fixture is unique per club, date, home/away, and opponent.',
+      recommendation: dupFixtures.length > 0 ? 'Delete extra duplicate rows in Performance -> Official Fixtures.' : 'No action needed.',
+    })
   }
 
-  const fixKeys = new Map()
-  const dupFixtures = []
-  fixtures.forEach(f => {
-    const key = `${f.team_id}|${f.match_date}|${!!f.is_home}|${(f.opponent_name || '').trim().toLowerCase()}`
-    if (fixKeys.has(key)) dupFixtures.push(f)
-    else fixKeys.set(key, f)
-  })
-  if (dupFixtures.length > 0) {
-    issues.push({
-      id: 'duplicate-fixtures',
-      severity: 'warning',
-      category: 'Fixtures & Scores',
-      title: `${dupFixtures.length} duplicate fixture record(s) detected`,
-      detail: dupFixtures.slice(0, 5).map(f => `${f.opponent_name} on ${f.match_date}`).join(', '),
-      recommendation: 'Remove duplicate rows from Performance -> Official Fixtures.',
-      autoFixAction: null,
-      count: dupFixtures.length,
+  // 4. Suspensions
+  if (activeSet.has('suspensions')) {
+    const t0 = Date.now()
+    const servedSuspensions = athletes.filter(ath => {
+      if ((ath.status || '').toLowerCase() !== 'suspended') return false
+      const teamStats = stats.filter(s => s.team_id === ath.team_id)
+      const teamFixtures = fixtures.filter(f => f.team_id === ath.team_id)
+      const prog = computeSuspensionProgress(ath.id, teamStats, teamFixtures)
+      return !!(prog && prog.isServed)
     })
-  } else {
-    healthyChecks.push('No duplicate fixtures detected')
+    meta.servedSuspensionIds = servedSuspensions.map(a => ({ id: a.id, team_id: a.team_id, name: a.name }))
+    const suspendedCount = athletes.filter(a => (a.status || '').toLowerCase() === 'suspended').length
+
+    pushCheck({
+      id: 'squad-suspensions',
+      area: 'suspensions',
+      areaLabel: 'Squad & Suspensions',
+      label: 'Red-card suspension countdown check',
+      status: servedSuspensions.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: athletes.length,
+      issueCount: servedSuspensions.length,
+      summary: servedSuspensions.length > 0
+        ? `${servedSuspensions.length} suspended player(s) have already served their ban`
+        : `Checked ${athletes.length} athlete(s) (${suspendedCount} currently suspended) — all bans up to date`,
+      detail: servedSuspensions.length > 0
+        ? servedSuspensions.map(a => a.name).join(', ')
+        : 'Completed official fixtures align with active player suspensions.',
+      recommendation: servedSuspensions.length > 0 ? 'Click Auto-Fix to reinstate players whose bans are served.' : 'No action needed.',
+      autoFixAction: servedSuspensions.length > 0 ? 'fix_served_suspensions' : null,
+    })
   }
 
-  // 5. Suspensions & Medical Status Integrity
-  const servedSuspensions = athletes.filter(ath => {
-    if ((ath.status || '').toLowerCase() !== 'suspended') return false
-    const teamStats = stats.filter(s => s.team_id === ath.team_id)
-    const teamFixtures = fixtures.filter(f => f.team_id === ath.team_id)
-    const prog = computeSuspensionProgress(ath.id, teamStats, teamFixtures)
-    return !!(prog && prog.isServed)
-  })
-  if (servedSuspensions.length > 0) {
-    issues.push({
-      id: 'served-suspensions-not-cleared',
-      severity: 'warning',
-      category: 'Squad & Suspensions',
-      title: `${servedSuspensions.length} suspended player(s) have already served their ban`,
-      detail: servedSuspensions.map(a => a.name).join(', '),
-      recommendation: 'Click Auto-Fix to reinstate players whose completed fixtures meet their ban length.',
-      autoFixAction: 'fix_served_suspensions',
-      count: servedSuspensions.length,
+  // 5. Medical & Injuries
+  if (activeSet.has('medical')) {
+    const t0 = Date.now()
+    const activeInjuryAthIds = new Set(injuries.filter(i => i.status === 'Active').map(i => i.athlete_id))
+    const injuredWithoutRecord = athletes.filter(a => (a.status || '').toLowerCase() === 'injured' && !activeInjuryAthIds.has(a.id))
+    pushCheck({
+      id: 'medical-sync',
+      area: 'medical',
+      areaLabel: 'Medical & Injuries',
+      label: 'Injured status vs Medical Hub plan sync',
+      status: injuredWithoutRecord.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: athletes.length,
+      issueCount: injuredWithoutRecord.length,
+      summary: injuredWithoutRecord.length > 0
+        ? `${injuredWithoutRecord.length} Injured player(s) have no active Medical Hub plan`
+        : `Checked ${injuries.length} injury plan(s) across ${athletes.length} athlete(s) — synced`,
+      detail: injuredWithoutRecord.length > 0
+        ? injuredWithoutRecord.slice(0, 5).map(a => a.name).join(', ')
+        : 'All Injured players have an active rehabilitation record.',
+      recommendation: injuredWithoutRecord.length > 0 ? 'Physio should log an injury plan or clear the player in Medical Hub.' : 'No action needed.',
     })
-  } else {
-    healthyChecks.push('All player suspension statuses match completed fixtures')
   }
 
-  const activeInjuryAthIds = new Set(injuries.filter(i => i.status === 'Active').map(i => i.athlete_id))
-  const injuredWithoutRecord = athletes.filter(a => (a.status || '').toLowerCase() === 'injured' && !activeInjuryAthIds.has(a.id))
-  if (injuredWithoutRecord.length > 0) {
-    issues.push({
-      id: 'injured-no-medical-record',
-      severity: 'info',
-      category: 'Medical Hub',
-      title: `${injuredWithoutRecord.length} Injured player(s) have no active Medical Hub plan`,
-      detail: injuredWithoutRecord.slice(0, 5).map(a => a.name).join(', '),
-      recommendation: 'Physio should log an injury plan or clear the player in Medical Hub.',
-      autoFixAction: null,
-      count: injuredWithoutRecord.length,
+  // 6. Clubs, Billing & Player Hub
+  if (activeSet.has('tenants')) {
+    const t0 = Date.now()
+    const subTeamIds = new Set(subs.map(s => s.team_id))
+    const teamsWithoutSub = teams.filter(t => !subTeamIds.has(t.id))
+    const unlinkedPlayers = profiles.filter(p => p.role === 'player' && !p.athlete_id)
+
+    pushCheck({
+      id: 'tenants-subscriptions',
+      area: 'tenants',
+      areaLabel: 'Clubs, Billing & Player Hub',
+      label: 'Club subscription coverage',
+      status: teamsWithoutSub.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: teams.length,
+      issueCount: teamsWithoutSub.length,
+      summary: teamsWithoutSub.length > 0
+        ? `${teamsWithoutSub.length} club(s) missing a subscription record`
+        : `All ${teams.length} club(s) have active subscription records`,
+      detail: teamsWithoutSub.length > 0
+        ? teamsWithoutSub.slice(0, 5).map(t => t.name).join(', ')
+        : `${subs.length} subscription(s) verified across ${teams.length} club(s).`,
+      recommendation: teamsWithoutSub.length > 0 ? 'Assign a Trial or Plan in Clubs & Teams.' : 'No action needed.',
     })
-  } else {
-    healthyChecks.push('All Injured squad statuses match active Medical Hub plans')
+
+    pushCheck({
+      id: 'player-hub-linkage',
+      area: 'tenants',
+      areaLabel: 'Clubs, Billing & Player Hub',
+      label: 'Player login to athlete card linkage',
+      status: unlinkedPlayers.length > 0 ? 'warn' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: profiles.filter(p => p.role === 'player').length,
+      issueCount: unlinkedPlayers.length,
+      summary: unlinkedPlayers.length > 0
+        ? `${unlinkedPlayers.length} player login(s) not linked to an athlete card`
+        : `All player logins are properly linked to athlete profiles`,
+      detail: unlinkedPlayers.length > 0
+        ? unlinkedPlayers.slice(0, 5).map(p => p.full_name || p.email).join(', ')
+        : 'Players can view their stats and schedule in Player Hub.',
+      recommendation: unlinkedPlayers.length > 0 ? 'Players auto-link on Player Hub login if names match, or link in Settings.' : 'No action needed.',
+    })
   }
 
-  // 6. Multi-Tenant & Player Linkage Integrity
-  const subTeamIds = new Set(subs.map(s => s.team_id))
-  const teamsWithoutSub = teams.filter(t => !subTeamIds.has(t.id))
-  if (teamsWithoutSub.length > 0) {
-    issues.push({
-      id: 'teams-missing-subscription',
-      severity: 'warning',
-      category: 'Billing & Tenants',
-      title: `${teamsWithoutSub.length} club(s) missing a subscription record`,
-      detail: teamsWithoutSub.slice(0, 5).map(t => t.name).join(', '),
-      recommendation: 'Check Clubs & Teams in Superadmin to assign a Trial or Plan.',
-      autoFixAction: null,
-      count: teamsWithoutSub.length,
-    })
-  } else {
-    healthyChecks.push('All clubs have active subscription records')
-  }
-
-  const unlinkedPlayers = profiles.filter(p => p.role === 'player' && !p.athlete_id)
-  if (unlinkedPlayers.length > 0) {
-    issues.push({
-      id: 'unlinked-player-accounts',
-      severity: 'info',
-      category: 'Player Hub',
-      title: `${unlinkedPlayers.length} player login(s) not linked to an athlete card`,
-      detail: unlinkedPlayers.slice(0, 5).map(p => p.full_name || p.email).join(', '),
-      recommendation: 'Players auto-link on Player Hub login if their name matches, or link manually.',
-      autoFixAction: null,
-      count: unlinkedPlayers.length,
-    })
-  } else {
-    healthyChecks.push('All player logins are linked to athlete cards')
-  }
-
-  // 7. Runtime Error Memory (client_logs)
-  const errorMap = new Map()
-  rawLogs.forEach(log => {
-    const key = `${log.message || 'Unknown error'}|${log.url || '/'}`
-    const existing = errorMap.get(key)
-    if (existing) {
-      existing.count += 1
-      if (log.created_at > existing.lastSeen) existing.lastSeen = log.created_at
-    } else {
-      errorMap.set(key, {
-        message: log.message || 'Unknown error',
-        url: log.url || '/',
-        stack: log.stack || '',
-        count: 1,
-        lastSeen: log.created_at,
+  // 7. Live API & Edge Functions
+  if (activeSet.has('endpoints')) {
+    const t0 = Date.now()
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    const fnChecks = await Promise.all(
+      ['notify-registration', 'send-welcome'].map(async (fn) => {
+        try {
+          const res = await fetch(`${supabaseUrl}/functions/v1/${fn}`, {
+            method: 'OPTIONS',
+            headers: anonKey ? { apikey: anonKey } : {},
+          })
+          return { fn, ok: res.status < 500 && res.status !== 404, status: res.status }
+        } catch (e) {
+          return { fn, ok: false, status: e.message }
+        }
       })
-    }
-  })
-  const runtimeErrors = Array.from(errorMap.values()).sort((a, b) => b.count - a.count)
-
-  if (runtimeErrors.length > 0) {
-    issues.push({
-      id: 'runtime-js-errors',
-      severity: 'critical',
-      category: 'Runtime Error Memory',
-      title: `${runtimeErrors.length} unique runtime error(s) captured from site sessions`,
-      detail: runtimeErrors.slice(0, 3).map(e => `${e.message} (${e.url})`).join(' | '),
-      recommendation: 'Inspect the Runtime Error Memory feed below and clear once resolved.',
-      autoFixAction: 'clear_error_memory',
-      count: rawLogs.length,
+    )
+    const downFns = fnChecks.filter(f => !f.ok)
+    pushCheck({
+      id: 'edge-functions-live',
+      area: 'endpoints',
+      areaLabel: 'Live API & Edge Functions',
+      label: 'Supabase Edge Functions reachability',
+      status: downFns.length > 0 ? 'fail' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: fnChecks.length,
+      issueCount: downFns.length,
+      summary: downFns.length > 0
+        ? `${downFns.length} Edge Function(s) unreachable`
+        : `Email Edge Functions (notify-registration, send-welcome) are live & responding`,
+      detail: fnChecks.map(f => `${f.fn}: HTTP ${f.status}`).join(' · '),
+      recommendation: downFns.length > 0 ? 'Redeploy Edge Functions via Supabase CLI.' : 'No action needed.',
     })
-  } else {
-    healthyChecks.push('Zero runtime JS errors in site memory')
+  }
+
+  // 8. Runtime Error Memory
+  if (activeSet.has('runtime')) {
+    const t0 = Date.now()
+    rawLogsCount = rawLogs.length
+    const errorMap = new Map()
+    rawLogs.forEach(log => {
+      const key = `${log.message || 'Unknown error'}|${log.url || '/'}`
+      const existing = errorMap.get(key)
+      if (existing) {
+        existing.count += 1
+        if (log.created_at > existing.lastSeen) existing.lastSeen = log.created_at
+      } else {
+        errorMap.set(key, {
+          message: log.message || 'Unknown error',
+          url: log.url || '/',
+          stack: log.stack || '',
+          count: 1,
+          lastSeen: log.created_at,
+        })
+      }
+    })
+    runtimeErrors = Array.from(errorMap.values()).sort((a, b) => b.count - a.count)
+
+    pushCheck({
+      id: 'runtime-js-errors',
+      area: 'runtime',
+      areaLabel: 'Runtime Error Memory',
+      label: 'Captured browser JS & Promise errors',
+      status: logsTableMissing ? 'warn' : runtimeErrors.length > 0 ? 'fail' : 'pass',
+      durationMs: Date.now() - t0,
+      checkedCount: rawLogs.length,
+      issueCount: runtimeErrors.length,
+      summary: logsTableMissing
+        ? 'client_logs table not initialized yet (0 errors recorded)'
+        : runtimeErrors.length > 0
+        ? `${runtimeErrors.length} unique runtime error(s) captured across site sessions`
+        : 'Zero runtime JS errors in site memory',
+      detail: logsTableMissing
+        ? 'The client_logs table will be created automatically on first client error or via SQL migration.'
+        : runtimeErrors.length > 0
+        ? runtimeErrors.slice(0, 3).map(e => `${e.message} (${e.url})`).join(' | ')
+        : 'No unhandled browser exceptions have been recorded.',
+      recommendation: runtimeErrors.length > 0 ? 'Review the Runtime Error Memory list below and clear once resolved.' : 'No action needed.',
+      autoFixAction: runtimeErrors.length > 0 ? 'clear_error_memory' : null,
+    })
   }
 
   const criticalCount = issues.filter(i => i.severity === 'critical').length
   const warningCount = issues.filter(i => i.severity === 'warning').length
-  const healthScore = Math.max(0, 100 - criticalCount * 20 - warningCount * 8 - (issues.length - criticalCount - warningCount) * 3)
+  const passedCount = checks.filter(c => c.status === 'pass').length
+  const healthScore = checks.length === 0
+    ? 100
+    : Math.max(0, Math.round((passedCount / checks.length) * 100) - criticalCount * 10)
 
   return {
     scannedAt: new Date().toISOString(),
+    scannedAreas: Array.from(activeSet),
     healthScore,
     summary: {
+      totalChecks: checks.length,
+      passed: passedCount,
       totalIssues: issues.length,
       critical: criticalCount,
       warnings: warningCount,
-      healthyCount: healthyChecks.length,
-      runtimeErrorCount: rawLogs.length,
+      runtimeErrorCount: rawLogsCount,
     },
+    checks,
     issues,
-    healthyChecks,
     runtimeErrors,
-    meta: {
-      stuckPendingIds: stuckPending.map(p => p.id),
-      servedSuspensionIds: servedSuspensions.map(a => ({ id: a.id, team_id: a.team_id, name: a.name })),
-    },
+    meta,
   }
 }
 
@@ -269,7 +417,11 @@ export async function GET(req) {
       return NextResponse.json({ error: 'Forbidden: Superadmin required' }, { status: 403 })
     }
 
-    const scan = await runFullSiteScan(db)
+    const { searchParams } = new URL(req.url)
+    const areasParam = searchParams.get('areas')
+    const selectedAreas = areasParam ? areasParam.split(',').map(s => s.trim()).filter(Boolean) : null
+
+    const scan = await runFullSiteScan(db, selectedAreas)
     return NextResponse.json(scan)
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 })
@@ -286,10 +438,10 @@ export async function POST(req) {
     }
 
     const body = await req.json().catch(() => ({}))
-    const { action, question } = body
+    const { action, question, areas } = body
 
     if (action === 'fix_pending_verified') {
-      const scan = await runFullSiteScan(db)
+      const scan = await runFullSiteScan(db, ['auth'])
       let fixed = 0
       for (const uid of scan.meta.stuckPendingIds) {
         try {
@@ -301,7 +453,7 @@ export async function POST(req) {
     }
 
     if (action === 'fix_served_suspensions') {
-      const scan = await runFullSiteScan(db)
+      const scan = await runFullSiteScan(db, ['suspensions'])
       let fixed = 0
       for (const ath of scan.meta.servedSuspensionIds) {
         const { error } = await db.from('athletes').update({ status: 'Active' }).eq('id', ath.id).eq('team_id', ath.team_id)
@@ -317,42 +469,31 @@ export async function POST(req) {
 
     if (action === 'ask') {
       const q = String(question || '').trim().toLowerCase()
-      const scan = await runFullSiteScan(db)
+      const scan = await runFullSiteScan(db, Array.isArray(areas) && areas.length > 0 ? areas : null)
 
-      if (!q) {
-        return NextResponse.json({
-          reply: `Site Health Score: ${scan.healthScore}/100. Found ${scan.summary.totalIssues} issue(s) (${scan.summary.critical} critical, ${scan.summary.warnings} warnings) and ${scan.summary.healthyCount} healthy checks.`,
-        })
-      }
+      const matching = q
+        ? scan.checks.filter(c =>
+            c.area.toLowerCase().includes(q) ||
+            c.areaLabel.toLowerCase().includes(q) ||
+            c.label.toLowerCase().includes(q) ||
+            c.summary.toLowerCase().includes(q) ||
+            (q.includes('verif') && c.area === 'auth') ||
+            (q.includes('approv') && c.area === 'auth') ||
+            (q.includes('score') && c.area === 'fixtures') ||
+            (q.includes('injur') && c.area === 'medical') ||
+            (q.includes('edge') && c.area === 'endpoints') ||
+            (q.includes('api') && c.area === 'endpoints') ||
+            (q.includes('error') && c.area === 'runtime') ||
+            (q.includes('db') && c.area === 'database')
+          )
+        : scan.checks
 
-      const matching = scan.issues.filter(i =>
-        i.category.toLowerCase().includes(q) ||
-        i.title.toLowerCase().includes(q) ||
-        i.detail.toLowerCase().includes(q) ||
-        (q.includes('verif') && i.id.includes('pending')) ||
-        (q.includes('approv') && i.id.includes('pending')) ||
-        (q.includes('fixture') && i.id.includes('fixture')) ||
-        (q.includes('score') && i.id.includes('fixture')) ||
-        (q.includes('susp') && i.id.includes('susp')) ||
-        (q.includes('injur') && i.id.includes('injur')) ||
-        (q.includes('error') && i.id.includes('runtime')) ||
-        (q.includes('bug') && scan.issues.length > 0)
+      const list = matching.length > 0 ? matching : scan.checks
+      const lines = list.map(c =>
+        `${c.status === 'pass' ? '✅ POSITIVE' : c.status === 'warn' ? '⚠️ WARNING' : '❌ NEGATIVE'} [${c.areaLabel}] ${c.summary} (${c.durationMs}ms)\n   → ${c.detail}`
       )
-
-      if (matching.length > 0) {
-        const lines = matching.map(m => `• [${m.severity.toUpperCase()}] ${m.title}\n  Details: ${m.detail}\n  Fix: ${m.recommendation}`)
-        return NextResponse.json({ reply: `Here is what I found in memory & live scan:\n\n${lines.join('\n\n')}` })
-      }
-
-      if (scan.issues.length === 0) {
-        return NextResponse.json({
-          reply: `Everything is currently healthy (Score: 100/100)! All ${scan.summary.healthyCount} automated checks passed with zero runtime errors in memory.`,
-        })
-      }
-
       return NextResponse.json({
-        reply: `Health Score is ${scan.healthScore}/100 with ${scan.summary.totalIssues} active item(s):\n\n` +
-          scan.issues.map(m => `• [${m.severity.toUpperCase()}] ${m.title} — ${m.recommendation}`).join('\n'),
+        reply: `Ran ${list.length} live check(s) (Health: ${scan.healthScore}/100):\n\n${lines.join('\n\n')}`,
       })
     }
 

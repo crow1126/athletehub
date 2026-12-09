@@ -435,10 +435,14 @@ export default function SuperadminPage() {
   // Bug & Memory Support Bot States
   const [bugScan, setBugScan] = useState(null)
   const [bugLoading, setBugLoading] = useState(false)
+  const [bugError, setBugError] = useState('')
   const [bugFixing, setBugFixing] = useState('')
+  const [selectedScanAreas, setSelectedScanAreas] = useState([
+    'database', 'auth', 'fixtures', 'suspensions', 'medical', 'tenants', 'endpoints', 'runtime',
+  ])
   const [botQuestion, setBotQuestion] = useState('')
   const [botMessages, setBotMessages] = useState([
-    { role: 'bot', text: 'Hello! I am the ApexTrack Memory & Support Bot. Run a full scan or ask me about any bugs, pending verifications, fixtures, suspensions, or runtime errors.' }
+    { role: 'bot', text: 'Select specific areas above to scan, or ask me about any module (e.g. "auth", "fixtures", "suspensions", "medical", "endpoints", "runtime") to run a live check.' }
   ])
 
   // Close mobile nav when section changes
@@ -599,17 +603,21 @@ export default function SuperadminPage() {
     }
   }
 
-  const runBugScan = useCallback(async () => {
+  const runBugScan = useCallback(async (areasOverride = null) => {
     setBugLoading(true)
+    setBugError('')
     try {
-      const data = await fetchWithAuth('/api/superadmin/bug-bot')
+      const targetAreas = Array.isArray(areasOverride) ? areasOverride : selectedScanAreas
+      const qs = targetAreas.length > 0 ? `?areas=${encodeURIComponent(targetAreas.join(','))}` : ''
+      const data = await fetchWithAuth(`/api/superadmin/bug-bot${qs}`)
       setBugScan(data)
     } catch (err) {
+      setBugError(err.message || 'Bug scan failed')
       showToast('Bug scan failed: ' + err.message, 'error')
     } finally {
       setBugLoading(false)
     }
-  }, [fetchWithAuth])
+  }, [fetchWithAuth, selectedScanAreas])
 
   async function runBugAutoFix(action) {
     setBugFixing(action)
@@ -2483,74 +2491,141 @@ export default function SuperadminPage() {
             })()}
 
             {/* ── SITE BUG & MEMORY SUPPORT BOT ── */}
-            {section === 'bug_bot' && (
+            {section === 'bug_bot' && (() => {
+              const AREA_OPTS = [
+                { id: 'database', label: 'Database & Tables' },
+                { id: 'auth', label: 'Auth & Approvals' },
+                { id: 'fixtures', label: 'Fixtures & Scores' },
+                { id: 'suspensions', label: 'Suspensions' },
+                { id: 'medical', label: 'Medical & Injuries' },
+                { id: 'tenants', label: 'Clubs & Player Hub' },
+                { id: 'endpoints', label: 'API & Edge Functions' },
+                { id: 'runtime', label: 'Runtime JS Errors' },
+              ]
+              const toggleArea = (id) => {
+                setSelectedScanAreas(prev =>
+                  prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+                )
+              }
+              return (
               <div style={{ display:'flex', flexDirection:'column', gap:18 }}>
                 <div style={{ background:'linear-gradient(135deg,#0F172A,#1E293B)', borderRadius:16, padding:'22px 24px', color:'#FFFFFF', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:12 }}>
                   <div>
-                    <div style={{ fontSize:11, fontWeight:800, letterSpacing:'0.1em', textTransform:'uppercase', color:'#5EEAD4' }}>Automated Diagnostics &amp; Error Memory</div>
+                    <div style={{ fontSize:11, fontWeight:800, letterSpacing:'0.1em', textTransform:'uppercase', color:'#5EEAD4' }}>Automated Live Diagnostics &amp; Error Memory</div>
                     <h2 style={{ fontSize:20, fontWeight:800, margin:'4px 0 2px', color:'#FFFFFF' }}>ApexTrack Bug &amp; Support Bot</h2>
-                    <p style={{ fontSize:12.5, color:'#CBD5E1', margin:0 }}>Scans auth approvals, fixtures, suspensions, medical records, tenants, and runtime JS errors automatically.</p>
+                    <p style={{ fontSize:12.5, color:'#CBD5E1', margin:0 }}>Pick specific site areas below or run a full live diagnostic scan.</p>
                   </div>
-                  <button type="button" onClick={runBugScan} disabled={bugLoading}
-                    style={{ background:'linear-gradient(135deg,#0D9488,#0F766E)', color:'#FFFFFF', border:'none', borderRadius:10, padding:'10px 18px', fontSize:13, fontWeight:800, cursor:bugLoading ? 'wait' : 'pointer' }}>
-                    {bugLoading ? 'Scanning Site...' : 'Run Full Site Scan'}
-                  </button>
+                  <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                    <button type="button" onClick={() => runBugScan(selectedScanAreas)} disabled={bugLoading || selectedScanAreas.length === 0}
+                      style={{ background:'linear-gradient(135deg,#0D9488,#0F766E)', color:'#FFFFFF', border:'none', borderRadius:10, padding:'10px 18px', fontSize:13, fontWeight:800, cursor:bugLoading ? 'wait' : 'pointer', opacity: selectedScanAreas.length === 0 ? 0.5 : 1 }}>
+                      {bugLoading ? 'Scanning...' : `Scan Selected (${selectedScanAreas.length})`}
+                    </button>
+                    <button type="button" onClick={() => { const all = AREA_OPTS.map(a => a.id); setSelectedScanAreas(all); runBugScan(all) }} disabled={bugLoading}
+                      style={{ background:'rgba(255,255,255,0.12)', color:'#FFFFFF', border:'1px solid rgba(255,255,255,0.2)', borderRadius:10, padding:'10px 14px', fontSize:12.5, fontWeight:700, cursor:'pointer' }}>
+                      Scan All
+                    </button>
+                  </div>
                 </div>
+
+                {/* Specific Scan Area Picker */}
+                <div className="sa-card" style={{ padding:'14px 18px' }}>
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, marginBottom:10 }}>
+                    <div style={{ fontSize:12, fontWeight:800, color:'#0F172A', textTransform:'uppercase', letterSpacing:'0.06em' }}>Select Specific Areas to Scan</div>
+                    <div style={{ display:'flex', gap:10 }}>
+                      <button type="button" onClick={() => setSelectedScanAreas(AREA_OPTS.map(a => a.id))} style={{ background:'none', border:'none', color:'#0F766E', fontSize:11.5, fontWeight:700, cursor:'pointer' }}>Select All</button>
+                      <button type="button" onClick={() => setSelectedScanAreas([])} style={{ background:'none', border:'none', color:'#64748B', fontSize:11.5, fontWeight:700, cursor:'pointer' }}>Clear</button>
+                    </div>
+                  </div>
+                  <div style={{ display:'flex', flexWrap:'wrap', gap:8 }}>
+                    {AREA_OPTS.map(area => {
+                      const active = selectedScanAreas.includes(area.id)
+                      return (
+                        <button
+                          key={area.id}
+                          type="button"
+                          onClick={() => toggleArea(area.id)}
+                          style={{
+                            padding:'7px 12px',
+                            borderRadius:99,
+                            border: active ? '1.5px solid #0D9488' : '1px solid #CBD5E1',
+                            background: active ? '#F0FDFA' : '#F8FAFC',
+                            color: active ? '#0F766E' : '#475569',
+                            fontSize:12,
+                            fontWeight:700,
+                            cursor:'pointer',
+                          }}
+                        >
+                          {active ? '✓ ' : ''}{area.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {bugError && (
+                  <div className="sa-card" style={{ padding:'14px 18px', background:'#FEF2F2', border:'1px solid #FECACA', color:'#991B1B', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:10 }}>
+                    <div style={{ fontSize:13, fontWeight:700 }}>Scan error: {bugError}</div>
+                    <button type="button" onClick={() => runBugScan()} style={{ background:'#DC2626', color:'#fff', border:'none', borderRadius:8, padding:'6px 12px', fontSize:12, fontWeight:700, cursor:'pointer' }}>Retry</button>
+                  </div>
+                )}
 
                 {bugScan && (
                   <>
-                    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(170px, 1fr))', gap:12 }}>
+                    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(160px, 1fr))', gap:12 }}>
                       {[
                         { label:'Health Score', val:`${bugScan.healthScore}/100`, color: bugScan.healthScore >= 85 ? '#059669' : bugScan.healthScore >= 60 ? '#D97706' : '#DC2626', bg:'#F0FDFA' },
-                        { label:'Critical Bugs', val:bugScan.summary?.critical || 0, color:'#DC2626', bg:'#FEF2F2' },
-                        { label:'Warnings', val:bugScan.summary?.warnings || 0, color:'#D97706', bg:'#FFFBEB' },
+                        { label:'Checks Passed', val:`${bugScan.summary?.passed || 0} / ${bugScan.summary?.totalChecks || 0}`, color:'#0F766E', bg:'#ECFDF5' },
+                        { label:'Critical / Warn', val:`${bugScan.summary?.critical || 0} / ${bugScan.summary?.warnings || 0}`, color:'#D97706', bg:'#FFFBEB' },
                         { label:'Runtime Errors', val:bugScan.summary?.runtimeErrorCount || 0, color:'#1D4ED8', bg:'#EFF6FF' },
                       ].map(c => (
                         <div key={c.label} className="sa-card" style={{ padding:'16px', background:c.bg, border:'1px solid #E2E8F0' }}>
                           <div style={{ fontSize:11, fontWeight:700, color:'#64748B', textTransform:'uppercase' }}>{c.label}</div>
-                          <div style={{ fontSize:26, fontWeight:900, color:c.color, marginTop:4 }}>{c.val}</div>
+                          <div style={{ fontSize:24, fontWeight:900, color:c.color, marginTop:4 }}>{c.val}</div>
                         </div>
                       ))}
                     </div>
 
+                    {/* Live Per-Check Diagnostic Results */}
                     <div className="sa-card" style={{ padding:'18px 20px' }}>
-                      <h3 style={{ fontSize:15, fontWeight:800, color:'#0F172A', margin:'0 0 12px' }}>
-                        Detected Issues ({bugScan.issues?.length || 0})
-                      </h3>
-                      {(bugScan.issues || []).length === 0 ? (
-                        <div style={{ padding:'18px', borderRadius:10, background:'#ECFDF5', color:'#065F46', fontSize:13, fontWeight:700 }}>
-                          All automated checks passed! Zero issues detected across the platform.
-                        </div>
-                      ) : (
-                        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                          {bugScan.issues.map(iss => {
-                            const sevStyle = iss.severity === 'critical'
-                              ? { bg:'#FEF2F2', border:'#FECACA', badge:'#DC2626' }
-                              : iss.severity === 'warning'
-                              ? { bg:'#FFFBEB', border:'#FDE68A', badge:'#D97706' }
-                              : { bg:'#EFF6FF', border:'#BFDBFE', badge:'#2563EB' }
-                            return (
-                              <div key={iss.id} style={{ padding:'14px 16px', borderRadius:12, background:sevStyle.bg, border:`1px solid ${sevStyle.border}`, display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:12 }}>
-                                <div style={{ flex:'1 1 260px', minWidth:0 }}>
-                                  <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginBottom:4 }}>
-                                    <span style={{ fontSize:10, fontWeight:900, textTransform:'uppercase', background:sevStyle.badge, color:'#fff', padding:'2px 8px', borderRadius:99 }}>{iss.severity}</span>
-                                    <span style={{ fontSize:11, fontWeight:700, color:'#475569' }}>{iss.category}</span>
-                                  </div>
-                                  <div style={{ fontSize:14, fontWeight:800, color:'#0F172A' }}>{iss.title}</div>
-                                  <div style={{ fontSize:12, color:'#334155', marginTop:3, wordBreak:'break-word' }}>{iss.detail}</div>
-                                  <div style={{ fontSize:11.5, color:'#0F766E', fontWeight:600, marginTop:5 }}>Recommended: {iss.recommendation}</div>
+                      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:8, marginBottom:12 }}>
+                        <h3 style={{ fontSize:15, fontWeight:800, color:'#0F172A', margin:0 }}>
+                          Live Diagnostic Checks ({bugScan.checks?.length || 0})
+                        </h3>
+                        <span style={{ fontSize:11, color:'#64748B', fontWeight:600 }}>
+                          Last scanned: {new Date(bugScan.scannedAt).toLocaleTimeString()}
+                        </span>
+                      </div>
+                      <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
+                        {(bugScan.checks || []).map(chk => {
+                          const st = chk.status === 'pass'
+                            ? { bg:'#F0FDF4', border:'#BBF7D0', badge:'#15803D', label:'PASS' }
+                            : chk.status === 'warn'
+                            ? { bg:'#FFFBEB', border:'#FDE68A', badge:'#D97706', label:'WARN' }
+                            : { bg:'#FEF2F2', border:'#FECACA', badge:'#DC2626', label:'FAIL' }
+                          return (
+                            <div key={chk.id} style={{ padding:'12px 14px', borderRadius:10, background:st.bg, border:`1px solid ${st.border}`, display:'flex', justifyContent:'space-between', alignItems:'flex-start', flexWrap:'wrap', gap:10 }}>
+                              <div style={{ flex:'1 1 260px', minWidth:0 }}>
+                                <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', marginBottom:3 }}>
+                                  <span style={{ fontSize:10, fontWeight:900, background:st.badge, color:'#fff', padding:'2px 8px', borderRadius:99 }}>{st.label}</span>
+                                  <span style={{ fontSize:11.5, fontWeight:800, color:'#0F172A' }}>{chk.areaLabel}</span>
+                                  <span style={{ fontSize:10.5, color:'#64748B' }}>({chk.durationMs}ms)</span>
                                 </div>
-                                {iss.autoFixAction && (
-                                  <button type="button" onClick={() => runBugAutoFix(iss.autoFixAction)} disabled={bugFixing === iss.autoFixAction}
-                                    style={{ background:'#0F766E', color:'#fff', border:'none', borderRadius:8, padding:'8px 14px', fontSize:12, fontWeight:700, cursor:'pointer', flexShrink:0 }}>
-                                    {bugFixing === iss.autoFixAction ? 'Fixing...' : 'Auto-Fix'}
-                                  </button>
+                                <div style={{ fontSize:13, fontWeight:700, color:'#0F172A' }}>{chk.summary}</div>
+                                <div style={{ fontSize:11.5, color:'#475569', marginTop:2, wordBreak:'break-word' }}>{chk.detail}</div>
+                                {chk.status !== 'pass' && (
+                                  <div style={{ fontSize:11.5, color:'#0F766E', fontWeight:700, marginTop:4 }}>Fix: {chk.recommendation}</div>
                                 )}
                               </div>
-                            )
-                          })}
-                        </div>
-                      )}
+                              {chk.autoFixAction && (
+                                <button type="button" onClick={() => runBugAutoFix(chk.autoFixAction)} disabled={bugFixing === chk.autoFixAction}
+                                  style={{ background:'#0F766E', color:'#fff', border:'none', borderRadius:8, padding:'7px 13px', fontSize:12, fontWeight:700, cursor:'pointer', flexShrink:0 }}>
+                                  {bugFixing === chk.autoFixAction ? 'Fixing...' : 'Auto-Fix'}
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
                     </div>
 
                     <div className="sa-card" style={{ padding:'18px 20px' }}>
@@ -2592,15 +2667,16 @@ export default function SuperadminPage() {
                     ))}
                   </div>
                   <form onSubmit={askBugBot} style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                    <input value={botQuestion} onChange={e => setBotQuestion(e.target.value)} placeholder="Ask e.g. 'Any pending verifications?' or 'Check fixtures'..."
+                    <input value={botQuestion} onChange={e => setBotQuestion(e.target.value)} placeholder="Type area of concern e.g. 'auth', 'fixtures', 'suspensions', 'endpoints'..."
                       style={{ flex:'1 1 220px', padding:'9px 12px', borderRadius:8, border:'1px solid #CBD5E1', fontSize:13 }} />
                     <button type="submit" style={{ background:'#0F172A', color:'#fff', border:'none', borderRadius:8, padding:'9px 16px', fontSize:12.5, fontWeight:700, cursor:'pointer' }}>
-                      Ask Bot
+                      Test &amp; Reply
                     </button>
                   </form>
                 </div>
               </div>
-            )}
+              )
+            })()}
 
             {section === 'analytics' && (() => {
               const pathsList     = getAggregatedStats(clicks, c => getCleanPath(c.url))

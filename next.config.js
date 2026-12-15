@@ -1,4 +1,5 @@
 const path = require('path')
+const { withSentryConfig } = require('@sentry/nextjs/config')
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -46,7 +47,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com",
               "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.moolre.com https://pos.moolre.com",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.moolre.com https://pos.moolre.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://*.sentry.io",
               "object-src 'none'", // Blocks <object>, <embed>, <applet>
               "base-uri 'self'",
               "frame-ancestors 'self'",
@@ -68,4 +69,9 @@ const nextConfig = {
   },
 }
 
-module.exports = nextConfig
+module.exports = withSentryConfig(nextConfig, {
+  org: 'corevagh',
+  project: 'apextrack-gh',
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+})

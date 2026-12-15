@@ -1,9 +1,10 @@
 'use client'
 import { useEffect } from 'react'
+import * as Sentry from '@sentry/nextjs'
 
 const SEEN = new Set()
 
-function reportBug(message, stack = '', context = {}) {
+function reportBug(message, stack = '', context = {}, rawError = null) {
   if (typeof window === 'undefined' || !message) return
   const msg = String(message).slice(0, 500)
   // Ignore noisy third-party / browser extension / ResizeObserver benign warnings
@@ -18,6 +19,12 @@ function reportBug(message, stack = '', context = {}) {
   const key = `${msg}|${window.location.pathname}`
   if (SEEN.has(key)) return
   SEEN.add(key)
+
+  try {
+    Sentry.captureException(rawError instanceof Error ? rawError : new Error(msg), {
+      extra: { url: window.location.pathname + window.location.search, ...context },
+    })
+  } catch {}
 
   try {
     fetch('/api/admin/client-log', {
@@ -41,14 +48,15 @@ export default function BugMonitor() {
       reportBug(
         event?.message || 'Unhandled window error',
         event?.error?.stack || `${event?.filename || ''}:${event?.lineno || 0}`,
-        { type: 'window.error' }
+        { type: 'window.error' },
+        event?.error
       )
     }
 
     const onRejection = (event) => {
       const reason = event?.reason
       const msg = reason?.message || (typeof reason === 'string' ? reason : 'Unhandled Promise Rejection')
-      reportBug(msg, reason?.stack || '', { type: 'unhandledrejection' })
+      reportBug(msg, reason?.stack || '', { type: 'unhandledrejection' }, reason)
     }
 
     window.addEventListener('error', onError)

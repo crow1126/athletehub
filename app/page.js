@@ -137,7 +137,7 @@ const FAQS = [
   },
   {
     q: 'Is there a limit on how many players or coaches we can add?',
-    a: 'Starting XI clubs can manage up to 40 active player profiles. Captain plan clubs enjoy unlimited player and staff registrations with no cap on squad size.'
+    a: 'No. Both our Captain plan (GHS 499/month) and Custom plan include unlimited active player profiles and unlimited staff accounts with no cap on squad size.'
   },
   {
     q: 'How do we request custom feature additions or onboarding support?',
@@ -1935,68 +1935,24 @@ export default function LandingPage() {
           </p>
 
           <div className="pricing-grid">
-            {/* Starting XI Tier Card */}
-            <div className="price-card">
-              <div>
-                <div className="price-tier">Starting XI</div>
-                <p className="price-desc">For grassroots clubs, academies, and smaller setups looking to digitize their operations.</p>
-                <div className="price-amount">GHS 199 <span>/ month</span></div>
-                
-                <ul className="price-features">
-                  {[
-                    'Up to 40 active athlete profiles',
-                    'Squad Roster & Player Registry',
-                    'Training Scheduler & Calendars',
-                    'Full Injury Hub Lifecycle Tracking',
-                    'Basic Performance Reports PDF Export',
-                    'Admin + Coach + Physio roles',
-                    'Standard Email Support',
-                  ].map(feat => (
-                    <li key={feat} className="price-feat-item">
-                      <div className="price-feat-check"><IconCheck size={11} color="currentColor" /></div>
-                      {feat}
-                    </li>
-                  ))}
-                </ul>
-
-                {/* ApexPay NOT included notice */}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  background: '#F8FAFC', border: '1px dashed #CBD5E1',
-                  borderRadius: 10, padding: '10px 14px', marginBottom: 24
-                }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="#94A3B8" strokeWidth="2"/>
-                    <path d="M12 8v5M12 16h.01" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round"/>
-                  </svg>
-                  <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
-                    ApexPay (Payroll) not included — upgrade to Captain
-                  </span>
-                </div>
-              </div>
-              <Link href="/login?tab=signup" className="price-btn outline">
-                Get Started
-              </Link>
-            </div>
-
-            {/* Captain Tier Card */}
+            {/* Captain Plan Card (GHS 499/mo) */}
             <div className="price-card featured">
               <div>
                 <div className="price-tier">Captain</div>
-                <p className="price-desc">For semi-pro and professional clubs serious about performance, analytics, and staff payroll.</p>
+                <p className="price-desc">Complete club management platform for Ghanaian clubs, academies, and technical teams.</p>
                 <div className="price-amount">GHS 499 <span>/ month</span></div>
-                
+
                 <ul className="price-features">
                   {[
-                    'Unlimited active athletes',
-                    'Everything in Starting XI plan',
-                    'ApexPay (Payroll & MoMo) — Coming Soon',
+                    'Unlimited active athletes & staff accounts',
+                    'Squad Roster, Bulk Import & Player Hub',
+                    'Training Scheduler & Medical Injury Hub',
+                    'Official 2026/2027 GPL Fixtures & Scorelines',
                     'Performance Analytics (xG, xA, match ratings)',
-                    'Scouting Module & Transfer History',
-                    'Advanced Reports (board-level summaries)',
-                    'All 4 roles including Analyst',
-                    'Custom club logo & branding',
-                    'Priority support + guided onboarding',
+                    'Matchday Call-Ups, Team Sheet PDF & SMS Alerts',
+                    'Scouting Board, Transfers & Contracts',
+                    'Board-Ready PDF & Excel Reports',
+                    'Custom club logo, branding & priority support',
                   ].map(feat => (
                     <li key={feat} className="price-feat-item">
                       <div className="price-feat-check"><IconCheck size={11} color="currentColor" /></div>
@@ -2019,13 +1975,55 @@ export default function LandingPage() {
                   </svg>
                   <div>
                     <span style={{ fontSize: 12, color: '#B45309', fontWeight: 800 }}>ApexPay (Coming Soon)</span>
-                    <span style={{ fontSize: 11, color: '#92400E', marginLeft: 6, fontWeight: 500 }}>— Club payroll & MoMo disbursements</span>
+                    <span style={{ fontSize: 11, color: '#92400E', marginLeft: 6, fontWeight: 500 }}>— Club payroll &amp; MoMo disbursements</span>
                   </div>
                 </div>
               </div>
               <Link href="/login?tab=signup" className="price-btn primary">
-                Subscribe to Captain →
+                Start 30-Day Free Trial →
               </Link>
+            </div>
+
+            {/* Custom Plan Card */}
+            <div className="price-card">
+              <div>
+                <div className="price-tier">Custom Plan</div>
+                <p className="price-desc">Tailored for multi-team academies, league federations, and clubs with bespoke operational needs.</p>
+                <div className="price-amount">Custom <span>/ tailored pricing</span></div>
+
+                <ul className="price-features">
+                  {[
+                    'Everything in the Captain plan',
+                    'Multi-team & academy-wide workspace setup',
+                    'Custom club onboarding & full data migration',
+                    'Dedicated SMS sender ID & custom workflows',
+                    'Bespoke feature additions & integrations',
+                    'Dedicated engineering & priority SLA support',
+                  ].map(feat => (
+                    <li key={feat} className="price-feat-item">
+                      <div className="price-feat-check"><IconCheck size={11} color="currentColor" /></div>
+                      {feat}
+                    </li>
+                  ))}
+                </ul>
+
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  background: '#F0FDFA', border: '1px dashed #99F6E4',
+                  borderRadius: 10, padding: '10px 14px', marginBottom: 24
+                }}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="#0F766E" strokeWidth="2"/>
+                    <path d="M12 8v5M12 16h.01" stroke="#0F766E" strokeWidth="2" strokeLinecap="round"/>
+                  </svg>
+                  <span style={{ fontSize: 12, color: '#0F766E', fontWeight: 600 }}>
+                    Flexible annual or seasonal billing for your club
+                  </span>
+                </div>
+              </div>
+              <a href="mailto:admin@apextrackgh.com?subject=Custom%20Club%20Plan%20Inquiry" className="price-btn outline">
+                Contact Us for Custom Plan →
+              </a>
             </div>
           </div>
 

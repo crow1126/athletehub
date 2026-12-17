@@ -4581,16 +4581,16 @@ export default function SuperadminPage() {
                   </div>
                 </button>
 
-                {/* Starting XI Preset */}
+                {/* Custom Plan Preset */}
                 <button
                   type="button"
                   onClick={() => {
-                    setSubPlan('starting_xi')
+                    setSubPlan('custom')
                     setSubStatus('active')
-                    setSubAthleteLimit(40)
-                    setSubStaffLimit(15)
+                    setSubAthleteLimit(999999)
+                    setSubStaffLimit(99999)
                     const d = new Date()
-                    d.setMonth(d.getMonth() + 1)
+                    d.setFullYear(d.getFullYear() + 1)
                     setSubEndDate(d.toISOString().split('T')[0])
                   }}
                   style={{
@@ -4606,10 +4606,10 @@ export default function SuperadminPage() {
                   onMouseLeave={e => { e.currentTarget.style.borderColor = '#E2E8F0'; e.currentTarget.style.background = '#F8FAFC' }}
                 >
                   <div style={{ fontSize:12, fontWeight:800, color:'#0F172A', display:'flex', alignItems:'center', gap:5 }}>
-                    <IconActivity size={13} /> Starting XI
+                    <IconActivity size={13} /> Custom Plan
                   </div>
                   <div style={{ fontSize:10, color:'#64748B', marginTop:4, lineHeight:1.3 }}>
-                    40 athletes limit · 1 month validity
+                    Unlimited athletes · Tailored 1-year validity
                   </div>
                   <div style={{ fontSize:10, fontWeight:700, color:'#0D9488', marginTop:6 }}>
                     Select Preset
@@ -4632,18 +4632,15 @@ export default function SuperadminPage() {
                     onChange={e => {
                       const p = e.target.value
                       setSubPlan(p)
-                      if (p === 'captain') {
+                      if (p === 'captain' || p === 'custom') {
                         setSubAthleteLimit(999999)
                         setSubStaffLimit(99999)
-                      } else if (p === 'starting_xi') {
-                        setSubAthleteLimit(40)
-                        setSubStaffLimit(15)
                       }
                     }}
                     style={{ fontWeight:700, color:'#0f172a' }}
                   >
-                    <option value="captain">Captain (Unlimited Tier)</option>
-                    <option value="starting_xi">Starting XI (Standard Tier)</option>
+                    <option value="captain">Captain (GHS 499/mo · Unlimited)</option>
+                    <option value="custom">Custom Plan (Tailored · Unlimited)</option>
                     <option value="trial">Free Trial</option>
                   </select>
                 </div>

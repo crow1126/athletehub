@@ -934,17 +934,8 @@ export default function SettingsPage() {
                           <option value="admin">admin — Full Club Management &amp; Settings</option>
                           <option value="coach">coach — Training &amp; Athletes</option>
                           <option value="physio">physio — Medical Hub access</option>
-                          {(subPlan === 'starting_xi' || subPlan === 'starter') ? (
-                            <>
-                              <option value="analyst" disabled>analyst — Locked (Upgrade to Captain)</option>
-                              <option value="scout" disabled>scout — Locked (Upgrade to Captain)</option>
-                            </>
-                          ) : (
-                            <>
-                              <option value="analyst">analyst — Performance &amp; Reports</option>
-                              <option value="scout">scout — Scouting module</option>
-                            </>
-                          )}
+                          <option value="analyst">analyst — Performance &amp; Reports</option>
+                          <option value="scout">scout — Scouting module</option>
                           <option value="player">player — Dashboard only</option>
                           <option value="accountant">accountant — ApexPay portal access only</option>
                         </select>
@@ -1596,10 +1587,9 @@ export default function SettingsPage() {
                                 style={{ padding:'5px 10px',border:'1px solid var(--border)',borderRadius:'var(--r-sm)',fontSize:12,background:'var(--surface2)',color:'var(--text)',fontFamily:'var(--font)',cursor:'pointer',outline:'none' }}
                               >
                                 {ROLES.map(r => {
-                                  const isLocked = (subPlan === 'starting_xi' || subPlan === 'starter') && (r === 'analyst' || r === 'scout')
                                   return (
-                                    <option key={r} value={r} disabled={isLocked}>
-                                      {r}{isLocked ? ' (Locked)' : ''}
+                                    <option key={r} value={r}>
+                                      {r}
                                     </option>
                                   )
                                 })}

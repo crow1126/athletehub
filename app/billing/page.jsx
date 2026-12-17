@@ -73,12 +73,25 @@ const Logo = {
 }
 
 const PLANS = {
-  starting_xi:{ label:'Starting XI', price:199, usd:13, popular:false,
-    features:['Up to 40 athletes','Squad Roster','Training Scheduler','Injury Hub','Basic Reports (PDF export)','Admin + Coach + Physio roles','Email support'],
-    locked:  ['ApexPay Payroll Module','Performance Analytics','Scouting Module + Transfers','Advanced Reports','Analyst role','Custom club branding'] },
-  captain:    { label:'Captain',      price:499, usd:33, popular:false,
-    features:['Unlimited athletes','Everything in Starting XI','ApexPay Payroll & MoMo Disbursements','Performance Analytics (xG, xA, match ratings)','Scouting Module + Transfers','Advanced Reports (board/medical)','All 4 roles including Analyst','Custom club branding','Priority support + onboarding'],
-    locked:[] },
+  captain: {
+    label: 'Captain',
+    price: 499,
+    usd: 33,
+    popular: true,
+    features: [
+      'Unlimited athletes & staff accounts',
+      'Squad Roster, Bulk Import & Player Hub',
+      'Training Scheduler & Medical Injury Hub',
+      'Official 2026/2027 GPL Fixtures & Scorelines',
+      'Performance Analytics (xG, xA, match ratings)',
+      'Scouting Module, Transfers & Contracts',
+      'Advanced Reports (PDF & Excel exports)',
+      'All Club Roles (Coach, Analyst, Physio, Scout, Player)',
+      'Custom club branding & priority onboarding',
+      'ApexPay Payroll & MoMo Disbursements (Coming Soon)',
+    ],
+    locked: [],
+  },
 }
 
 const TABS = [
@@ -142,7 +155,7 @@ function BillingContent(){
   const [loading,   setLoading]   = useState(true)
   const [tab,       setTab]       = useState('overview')
   const [isAdmin,   setIsAdmin]   = useState(false)
-  const [selPlan,   setSelPlan]   = useState(null)
+  const [selPlan,   setSelPlan]   = useState('captain')
   const [paying,    setPaying]    = useState(false)
   const [payMethod, setPayMethod] = useState('moolre')
   const [msg,       setMsg]       = useState({text:'',type:''})
@@ -252,10 +265,9 @@ function BillingContent(){
   }
 
   let activePlanKey=sub?.plan
-  if(activePlanKey==='starter')                               activePlanKey='starting_xi'
-  if(activePlanKey==='academy'||activePlanKey==='elite')      activePlanKey='captain'
+  if(activePlanKey==='starter'||activePlanKey==='starting_xi'||activePlanKey==='academy'||activePlanKey==='elite') activePlanKey='captain'
 
-  const currentPlan=sub?PLANS[activePlanKey]:null
+  const currentPlan=sub?(activePlanKey==='custom'?{label:'Custom Plan',features:PLANS.captain.features,locked:[]}:PLANS[activePlanKey]):null
   const planLimits =sub?PLAN_LIMITS[activePlanKey]:null
   const statusStyle=sub?(STATUS_COLORS[sub.status]||STATUS_COLORS.active):STATUS_COLORS.active
   const days       =sub?daysLeft(sub.plan==='trial'?sub.trial_ends_at:sub.current_period_end):0
@@ -569,6 +581,40 @@ function BillingContent(){
                   </div>
                 )
               })}
+
+              {/* Custom Plan Card */}
+              <div className="pricing-card" style={{
+                border:'1px solid var(--border)',
+                borderRadius:'var(--r-lg)',padding:'28px',
+                background:'rgba(255,255,255,0.92)',
+                display:'flex',flexDirection:'column',justifyContent:'space-between',
+                boxShadow:'var(--shadow-sm)',
+              }}>
+                <div>
+                  <div style={{fontSize:16,fontWeight:800,color:'var(--text)',marginBottom:8}}>Custom Plan</div>
+                  <div style={{display:'flex',alignItems:'baseline',gap:4,marginBottom:2}}>
+                    <span style={{fontSize:30,fontWeight:900,color:'var(--lagoon)',lineHeight:1}}>Tailored</span>
+                  </div>
+                  <div style={{fontSize:11,color:'var(--text3)',marginBottom:20}}>
+                    Multi-team academies, federations &amp; custom club setups
+                  </div>
+                  <div style={{height:1,background:'var(--border)',marginBottom:20}}/>
+                  {[
+                    'Everything in Captain plan',
+                    'Multi-team & academy-wide workspace setup',
+                    'Custom data migration & squad onboarding',
+                    'Dedicated SMS sender ID & custom workflows',
+                    'Flexible seasonal or annual invoicing',
+                  ].map(f=><FeatureRow key={f} text={f} locked={false}/>)}
+                </div>
+                <a
+                  href="mailto:admin@apextrackgh.com?subject=Custom%20Club%20Plan%20Inquiry"
+                  className="gm-btn outline btn-hover-effect"
+                  style={{marginTop:20,justifyContent:'center',textDecoration:'none',display:'inline-flex'}}
+                >
+                  Contact Sales for Custom Plan →
+                </a>
+              </div>
             </div>
 
             {/* Payment Options Checkout */}

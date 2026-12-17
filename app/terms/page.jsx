@@ -31,8 +31,8 @@ export default function TermsPage() {
 
       <h2>3. Subscription, ApexPay &amp; Billing Terms</h2>
       <ul>
-        <li><strong>Plans:</strong> ApexTrack GH offers tier-based plans including <em>Starting XI</em> (GHS 199/month) and <em>Captain</em> (GHS 499/month).</li>
-        <li><strong>ApexPay Payroll:</strong> ApexPay features (wallet top-ups and Mobile Money payouts) are exclusively available on the Captain plan. Clubs are solely responsible for ensuring sufficient wallet funds and verifying correct MoMo recipient numbers prior to executing payroll disbursements.</li>
+        <li><strong>Plans:</strong> ApexTrack GH offers the <em>Captain</em> plan (GHS 499/month) as well as tailored <em>Custom Plans</em> for multi-team academies and federations.</li>
+        <li><strong>ApexPay Payroll:</strong> ApexPay features (wallet top-ups and Mobile Money payouts) are included in the Captain and Custom plans (Coming Soon). Clubs are solely responsible for ensuring sufficient wallet funds and verifying correct MoMo recipient numbers prior to executing payroll disbursements.</li>
         <li><strong>Renewals &amp; Cancellations:</strong> Subscriptions renew automatically unless cancelled before the renewal date. Payments processed via Moolre are non-refundable except where required by law.</li>
       </ul>
 
